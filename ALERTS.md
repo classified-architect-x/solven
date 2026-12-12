@@ -26,8 +26,11 @@ It waits while SOLVEN is in read-only emergency mode, and leaves suspended organ
 | A payment failed | Warning | When someone has seen it |
 | A sent payment is taking too long | Warning | By itself |
 | A payment cannot be checked for more than half an hour | Warning | By itself |
+| Imported bank statements do not add up | Warning | By itself |
+| The bank statement should show a ledger entry, but does not | Warning | By itself |
 | A payment has waited more than a day for a decision or signature | Note | By itself |
 | A wallet and the ledger differ, for example because coins arrived | Note | By itself, once an entry explains it |
+| A bank statement has lines that the ledger does not | Note | By itself, once matched or recorded |
 | A payment that SOLVEN finished for you | Note | When someone has seen it |
 
 "Mark as seen" counts for the whole organisation and is written in the audit trail. An alert about something that is still so cannot be dismissed, only solved.

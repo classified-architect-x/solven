@@ -13,7 +13,8 @@
 | Web interface | Done for everything above |
 | Bitcoin | Done: view wallets and networks, real and test. Payments signed in the owner's wallet, with test coins only |
 | Automatic tracking and alerts | Done: follows open payments and wallets, alerts inside SOLVEN, optional short messages to one outside address |
-| Banks, other wallets | Not started; banks are next |
+| Bank statements | Done: imports CSV, OFX, camt.053 and MT940 files, compares them with the ledger, matches and records lines, raises alerts |
+| Direct bank connections, other wallets | Not started; a bank or payment company's sandbox is next |
 | AI providers and agents, market data, stocks, loans | Not started |
 
 ## Tests
@@ -23,16 +24,19 @@ Last full run: 2026-12-12, in Kali Linux (WSL) with Node 24.22 and PostgreSQL 18
 | Check | Result |
 |---|---|
 | Core tests | 112 passed, 0 failed |
-| API tests, against a real PostgreSQL | 272 passed, 0 failed |
+| API tests, against a real PostgreSQL | 350 passed, 0 failed |
 | Lint, type check, build | Passed |
 | `npm audit`; package signatures | 0 known vulnerabilities; verified |
-| Clean install from a fresh copy | Passed before Bitcoin and tracking were added; not repeated since |
+| Clean install from a fresh copy | Passed before Bitcoin, tracking and statements were added; not repeated since |
 | Bitcoin against official examples | Addresses match BIP 84, checksums match BIP 380 |
 | Bitcoin payments against a second, unrelated library | 25 of 25 agreed on addresses, amounts, fees, signatures and ids |
 | Reading the real networks | Both networks, a known wallet and a 2009 payment read correctly; two sources agreed; 40 recent transactions gave the right id |
-| Backup and restore drill | Passed with 37 tables, on a nearly empty database |
-| Deliberately removing protections, one at a time | 24 at first, 40 for Bitcoin and 25 for tracking. A test fails for each. One was found to need a better test, and has it |
-| Interface in a real browser | Earlier: sign-up, two-step set-up, payment, approvals, reconciliation, ledger, purchase order. Now: linking wallets, a refused private key, and a whole Bitcoin payment on a pretend network. The Bitcoin page and payment record fit a phone screen. With tracking: a payment on the pretend network finished with nobody touching it, the alert appeared, and a test receiver got the short message |
+| Statement readers against damaged files | 80,000 randomly damaged files and 13 extreme ones: each read consistently or refused cleanly, after three faults were fixed |
+| Statement readers against 96 sample files from three unrelated open-source projects | No crash. 22 were read. The others were refused or asked about: mostly fragments, investment accounts, several accounts in one file, and numbers changed so that they no longer add up. The refusals were checked by kind, not one by one, and showed two habits of real banks listed below. The results were not compared with a second reader |
+| A statement of 20,000 lines with 6,000 matches | Imported in under 6 seconds |
+| Backup and restore drill | Passed with 42 tables, on a nearly empty database |
+| Deliberately removing protections, one at a time | 24 at first, 40 for Bitcoin, 25 for tracking and 94 for bank statements. A test fails for each. Eight were found to need a better test, one for tracking and seven for statements, and have it |
+| Interface in a real browser | Earlier: sign-up, two-step set-up, payment, approvals, reconciliation, ledger, purchase order. Now: linking wallets, a refused private key, and a whole Bitcoin payment on a pretend network. The Bitcoin page and payment record fit a phone screen. With tracking: a payment on the pretend network finished with nobody touching it, the alert appeared, and a test receiver got the short message. With statements: CSV and OFX imports, a file whose dates are unclear, a credit card, recording, matching, undoing, removing and the alerts, on a computer and a phone screen |
 
 **Not run:** a Bitcoin payment on the real test network, which needs a person with a wallet and free test coins; [BITCOIN.md](BITCOIN.md) has the steps. The GitHub Actions workflow, including Gitleaks and CodeQL. Load testing. Any independent security review. The interface has no automated tests yet, and delivery and invoice screens were not clicked through by hand.
 
@@ -42,6 +46,14 @@ Last full run: 2026-12-12, in Kali Linux (WSL) with Node 24.22 and PostgreSQL 18
 - Linking a wallet did not ask for a fresh second factor. An existing test caught it.
 - Node gives up on a server after a quarter of a second, which is too short for distant ones. It made one of the two Bitcoin sources unreachable.
 - A replaced payment's fee was taken from one source. All must now agree.
+
+**Found and fixed while adding bank statements:**
+
+- An OFX file that was cut off near its end was accepted, which could have hidden missing transactions.
+- The same purchase in two file formats was counted twice when the second bank file gave it a later day.
+- Lines of zero, a file with a million open tags, and very large files made the reader fail or slow down.
+- The first design compared balances even when the first file had none to begin with.
+- Nine new routes were not yet covered by the test that keeps outsiders out. That test noticed. Another one now covers every table, including future ones.
 
 **Found and fixed while adding tracking:**
 
@@ -61,7 +73,9 @@ Last full run: 2026-12-12, in Kali Linux (WSL) with Node 24.22 and PostgreSQL 18
 9. Outside SOLVEN, alerts go to one address for the whole server, with no detail. There is no email. The message was tested against a local receiver, not a real phone.
 10. Old sessions and security events are never deleted.
 11. There is no container image.
-12. Bitcoin has limits of its own, listed in [BITCOIN.md](BITCOIN.md).
+12. Bitcoin has limits of its own, listed in [BITCOIN.md](BITCOIN.md), and bank statements in [BANK_STATEMENTS.md](BANK_STATEMENTS.md).
+13. No statement from a real bank has been imported yet, only made-up and published sample files.
+14. Some banks leave spaces for a missing date in MT940 files, or put lines of their own between messages. Those files are refused for now.
 
 ## Waiting on people
 
@@ -70,11 +84,12 @@ Last full run: 2026-12-12, in Kali Linux (WSL) with Node 24.22 and PostgreSQL 18
 | Approval of GitHub's `workflow` permission | Adding the automated checks to the repository |
 | Branch protection switched on in GitHub settings | Enforcing review; steps are in [DEPLOYMENT.md](DEPLOYMENT.md) |
 | Someone with a test wallet and free test coins | The first payment on the real test network |
-| An account with a bank or payment company that offers an API | Any connection to ordinary currencies |
+| A statement downloaded from a real bank | Proving that its files are read correctly |
+| An account with a bank or payment company that offers an API | Any direct connection to ordinary currencies |
 | Legal advice for the countries involved | Any use for other people's payments |
 | An AI provider key | Testing agents against a real model |
 
 ## Next
 
-1. One payment company's sandbox: first reading balances and statements, then payments.
-2. Importing bank statements, to find differences without any connection.
+1. One payment company's sandbox: first reading balances and statements through the same checks as imported files, then payments.
+2. A statement from a real bank, with names and amounts changed, to prove the readers on it.

@@ -86,6 +86,7 @@ function ledgerRoutes(app: App, { ledger }: Services): void {
   const Direction = z.enum(['DEBIT', 'CREDIT']);
   const NewEntry = z.strictObject({
     description: z.string().trim().min(1).max(200),
+    happenedOn: z.iso.date().optional().describe('The day it really happened, if not today'),
     lines: z
       .array(z.strictObject({ accountId: z.uuid(), direction: Direction, amount: Amount }))
       .min(2)
@@ -98,6 +99,7 @@ function ledgerRoutes(app: App, { ledger }: Services): void {
     description: z.string(),
     transactionId: z.uuid().nullable(),
     reversed: z.boolean(),
+    happenedOn: z.iso.date().nullable().describe('The day it really happened, if that is not the day it was posted'),
     postedAt: Timestamp,
     postedBy: z.string(),
     lines: z.array(z.object({ accountId: z.uuid(), code: z.string(), name: z.string(), direction: Direction, amount: Money })),

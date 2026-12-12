@@ -14,6 +14,9 @@ export type AlertKind =
   | 'payment_unreachable'
   | 'payment_waiting'
   | 'wallet_differs'
+  | 'statement_gap'
+  | 'entry_not_on_statement'
+  | 'statement_unexplained'
   | 'security_event';
 
 export type TrackingState = 'on' | 'late' | 'paused' | 'off';
@@ -63,6 +66,11 @@ interface AlertRow {
   wallet: string | null;
   difference: string | null;
   wallet_currency: string | null;
+  account: string | null;
+  account_currency: string | null;
+  gap: string | null;
+  open_lines: number | null;
+  overdue: number | null;
 }
 
 export class AlertService {
@@ -79,11 +87,16 @@ export class AlertService {
       const { rows } = await tx.query<AlertRow>(
         `select a.id, a.kind, k.severity, k.audience, k.stays, a.subject_id, a.detail, a.opened_at, u.display_name as who,
                 t.reference, t.amount::text, t.currency, t.state, t.provider, t.outcome_note, b.name as recipient,
-                w.name as wallet, (w.confirmed + w.pending - account_balance(w.ledger_account_id))::text as difference, w.currency as wallet_currency
+                w.name as wallet, (w.confirmed + w.pending - account_balance(w.ledger_account_id))::text as difference, w.currency as wallet_currency,
+                s.name as account, s.currency as account_currency,
+                case a.kind when 'statement_gap' then statement_gap(s.id)::text end as gap,
+                case a.kind when 'entry_not_on_statement' then (select count(*)::int from entries_not_on_statement(s.id)) end as overdue,
+                case a.kind when 'statement_unexplained' then (select count(*)::int from statement_lines l where l.ledger_account_id = s.id and l.match_id is null) end as open_lines
          from alerts a join alert_kinds k on k.kind = a.kind
          left join transactions t on a.kind like 'payment\\_%' and t.id::text = a.subject_id
          left join beneficiaries b on b.id = t.beneficiary_id
          left join bitcoin_wallets w on a.kind = 'wallet_differs' and w.id::text = a.subject_id
+         left join ledger_accounts s on a.kind in ('statement_gap', 'entry_not_on_statement', 'statement_unexplained') and s.id::text = a.subject_id
          left join users u on a.kind = 'security_event' and u.id::text = a.detail ->> 'userId'
          where a.org_id = $1 and a.closed_at is null and k.audience = any($2)
          order by array_position(array['critical', 'warning', 'info'], k.severity), a.opened_at desc limit 200`,
@@ -94,7 +107,7 @@ export class AlertService {
         kind: r.kind,
         severity: r.severity,
         message: describe(r),
-        link: r.kind === 'wallet_differs' ? 'bitcoin' : r.kind === 'security_event' ? 'security' : `transactions/${r.subject_id}`,
+        link: linkOf(r),
         openedAt: r.opened_at.toISOString(),
         canDismiss: !r.stays && member.permissions.has('alerts:manage'),
       }));
@@ -146,6 +159,12 @@ const WAITING: Partial<Record<TransactionState, string>> = {
   EXECUTING: 'has been waiting more than a day for a signature in your wallet',
 };
 
+function linkOf(r: AlertRow): string {
+  if (r.kind === 'wallet_differs') return 'bitcoin';
+  if (r.kind === 'security_event') return 'security';
+  return `${r.account ? 'statements' : 'transactions'}/${r.subject_id}`;
+}
+
 function describe(r: AlertRow): string {
   if (r.kind === 'security_event') {
     const type = r.detail.type ?? '';
@@ -156,6 +175,13 @@ function describe(r: AlertRow): string {
     const size = formatMoney(money(difference < 0n ? -difference : difference, r.wallet_currency ?? 'BTC'));
     return `${r.wallet} holds ${size} ${r.wallet_currency} ${difference < 0n ? 'less' : 'more'} than the ledger says. Post an entry that explains it.`;
   }
+  const count = (n: number | null, one: string, many: string) => `${n ?? 0} ${n === 1 ? one : many}`;
+  if (r.kind === 'statement_gap')
+    return `The statements imported for ${r.account} do not add up: ${formatMoney(money(BigInt(r.gap ?? '0'), r.account_currency ?? 'USD')).replace('-', '')} ${r.account_currency} is missing or counted twice. A statement in between may not have been imported.`;
+  if (r.kind === 'entry_not_on_statement')
+    return `${count(r.overdue, 'ledger entry', 'ledger entries')} for ${r.account} should be on the bank statement by now, but ${r.overdue === 1 ? 'is' : 'are'} not. Check whether the money really moved.`;
+  if (r.kind === 'statement_unexplained')
+    return `${count(r.open_lines, 'line', 'lines')} on the bank statement of ${r.account} ${r.open_lines === 1 ? 'is' : 'are'} not in the ledger.`;
   const what = `${r.reference ?? 'A payment'}: ${r.amount && r.currency ? `${formatMoney(money(BigInt(r.amount), r.currency))} ${r.currency}` : 'a payment'}${r.recipient ? ` to ${r.recipient}` : ''}`;
   switch (r.kind) {
     case 'payment_confirmed':

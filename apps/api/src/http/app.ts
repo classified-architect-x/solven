@@ -34,6 +34,7 @@ import { type PaymentProvider, SimulatedProvider } from '../payments/provider.js
 import { PaymentService } from '../payments/service.js';
 import { PaymentSettings } from '../payments/settings.js';
 import type { Keyring } from '../security/envelope.js';
+import { StatementService } from '../statements/service.js';
 import { SupplyService } from '../supply.js';
 import { Tracker } from '../tracker.js';
 import { type App, cookieName, metaOf, type Services } from './context.js';
@@ -43,6 +44,7 @@ import { bitcoinRoutes } from './routes/bitcoin.js';
 import { financeRoutes } from './routes/finance.js';
 import { healthRoutes } from './routes/health.js';
 import { organisationRoutes } from './routes/organisations.js';
+import { statementRoutes } from './routes/statements.js';
 import { supplyRoutes } from './routes/supply.js';
 import { webRoutes } from './web.js';
 
@@ -57,7 +59,7 @@ export interface AppOptions {
   readonly bitcoinChains?: BitcoinChains;
   /** Folder holding the built web interface. Without it, only the API is served. */
   readonly webRoot?: string;
-  /** Requests per minute from one address: overall, on sign-in style routes, and on routes that ask outside services. */
+  /** Requests per minute from one address: overall, on sign-in style routes, and on routes that ask outside services or read whole files. */
   readonly rateLimits?: { readonly general: number; readonly signIn: number; readonly outside: number };
   readonly logStream?: { write(line: string): void };
 }
@@ -106,6 +108,7 @@ export async function buildApp(options: AppOptions): Promise<App> {
     supply: new SupplyService(access, payments),
     bitcoin,
     alerts: new AlertService(access, config.tracking),
+    statements: new StatementService(access, keyring),
     signInRateLimit: limits.signIn,
     outsideRateLimit: limits.outside,
   };
@@ -207,6 +210,7 @@ export async function buildApp(options: AppOptions): Promise<App> {
   await app.register(async (scope) => supplyRoutes(scope as unknown as App, services), { prefix: '/v1' });
   await app.register(async (scope) => alertRoutes(scope as unknown as App, services), { prefix: '/v1' });
   await app.register(async (scope) => bitcoinRoutes(scope as unknown as App, services), { prefix: '/v1' });
+  await app.register(async (scope) => statementRoutes(scope as unknown as App, services), { prefix: '/v1' });
   if (options.webRoot) await webRoutes(app, options.webRoot);
   app.get('/openapi.json', { config: { access: 'public' }, schema: { hide: true } }, async (_req, reply) => reply.send(app.swagger()));
 

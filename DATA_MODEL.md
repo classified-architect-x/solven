@@ -18,7 +18,7 @@ The migrations in `apps/api/migrations` are the source of truth. They are applie
 | `execution_freezes` | Freezes and their history | One active freeze per target |
 | `encrypted_credentials` | Provider credentials | Ciphertext is erased on revocation |
 | `ledger_accounts`, `account_balances` | Accounts and running totals | Totals are written only by a trigger |
-| `journal_entries`, `journal_lines` | Posted entries | Must balance, cannot overdraw, never change |
+| `journal_entries`, `journal_lines` | Posted entries | Must balance, cannot overdraw, never change. `happened_on` is the real day, if not the day of posting |
 | `transfer_limits` | Payment limits per currency | Each change adds a version; none means nothing may move |
 | `beneficiaries` | Recipients and suppliers | Account number encrypted. Changing it starts a new version, which ends earlier approvals |
 | `transactions` | Payments and transfers | Unique idempotency key per organisation |
@@ -29,6 +29,9 @@ The migrations in `apps/api/migrations` are the source of truth. They are applie
 | `invoices`, `invoice_lines` | What was billed | One number per supplier; only matched invoices can be paid |
 | `bitcoin_wallets` | Wallets to watch | Public descriptor, encrypted; no private keys. Real and test wallets cannot be mixed |
 | `bitcoin_payments`, `bitcoin_payment_coins` | Payments prepared for signing, and the coins they use | Must equal the approved payment; test network only; a coin is in one unfinished payment at a time; steps cannot be undone |
+| `statements`, `statement_lines` | Imported bank statements | Lines never change and go only with their statement, newest first |
+| `statement_accounts` | Which bank account a ledger account is, and how its CSV files are laid out | Account number encrypted |
+| `statement_matches`, `statement_match_entries` | Which bank lines and ledger lines are the same money | Both sides equal, same account; a ledger line is used once; an undone match stays undone |
 | `alerts`, `alert_kinds` | What needs attention, and how serious each kind is | One open alert per cause; lasting ones close by themselves; never deleted |
 | `tracker_status` | When automatic tracking last finished | One row |
 | `simulated_payments` | What the simulator was told | No real money |
@@ -44,4 +47,4 @@ The migrations in `apps/api/migrations` are the source of truth. They are applie
 
 ## Still to come
 
-Exchange rates, bank connections, statements imported from providers, compliance checks, AI model settings, agents and their runs, and notifications for each person.
+Exchange rates, bank connections, compliance checks, AI model settings, agents and their runs, and notifications for each person.

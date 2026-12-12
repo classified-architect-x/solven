@@ -532,3 +532,105 @@ ul.alerts li:last-child {
     min-width: 620px;
   }
 }
+ul.flush {
+  gap: 0;
+}
+.line {
+  display: grid;
+  grid-template-columns: 18px 104px minmax(0, 1fr) max-content 130px;
+  gap: 4px 12px;
+  align-items: start;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--line);
+}
+li.line:last-child {
+  border-bottom: 0;
+}
+li.line > :last-child {
+  justify-self: end;
+}
+input[type="checkbox"],
+input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+label.tick {
+  display: flex;
+  gap: 8px;
+  align-items: start;
+  color: var(--text);
+}
+fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+}
+legend {
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+summary {
+  cursor: pointer;
+  color: var(--info);
+}
+details[open] > summary {
+  margin-bottom: 12px;
+}
+dl.sum {
+  display: block;
+  max-width: 520px;
+}
+dl.sum > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0;
+}
+dl.sum .result {
+  border-top: 1px solid var(--line-strong);
+  margin-top: 4px;
+  padding-top: 8px;
+  font-weight: 600;
+}
+dl.sum .result dt {
+  color: var(--text);
+}
+.chosen {
+  position: sticky;
+  bottom: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+}
+@media (max-width: 760px) {
+  .line {
+    grid-template-columns: 18px minmax(0, 1fr) max-content;
+    padding: 10px 12px;
+  }
+  li.line > :nth-child(3) {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+  li.line > :nth-child(4) {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  li.line > :last-child {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
+}

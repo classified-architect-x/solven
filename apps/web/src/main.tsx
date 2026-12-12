@@ -9,6 +9,7 @@ import { People } from './pages/people';
 import { Recipients } from './pages/recipients';
 import { Security } from './pages/security';
 import { Settings } from './pages/settings';
+import { Statements } from './pages/statements';
 import { Supply } from './pages/supply';
 import { Transactions } from './pages/transactions';
 import './style.css';
@@ -19,6 +20,7 @@ const PAGES: [string, string, () => React.ReactNode][] = [
   ['alerts', 'Alerts', () => <Alerts />],
   ['transactions', 'Payments', () => <Transactions />],
   ['ledger', 'Accounts and ledger', () => <Ledger />],
+  ['statements', 'Bank statements', () => <Statements />],
   ['recipients', 'Recipients and limits', () => <Recipients />],
   ['supply', 'Supply chain', () => <Supply />],
   ['bitcoin', 'Bitcoin', () => <Bitcoin />],
@@ -154,7 +156,7 @@ function AlertCount() {
   );
 }
 
-/** The page, and for payments which one: transactions/<id> */
+/** The page, and for some which record: transactions/<id>, statements/<account> */
 const routeFromHash = () => location.hash.replace(/^#\/?/, '') || 'overview';
 
 function App() {

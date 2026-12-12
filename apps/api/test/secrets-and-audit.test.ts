@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { Operator } from '../src/operator.js';
 import { Keyring, open, seal, secretContext } from '../src/security/envelope.js';
 import { PASSWORD, type Person, World } from './support/harness.js';
+import { ofx } from './support/statements.js';
 
 const SECRET = 'made-up value that must never appear 9876';
 const REPLACEMENT = 'made-up replacement that must stay hidden 5432';
@@ -66,7 +67,8 @@ describe('stored credentials', () => {
     await w.admin.query('delete from user_totp where user_id <> $1', [owner.id]);
     await w.admin.query('delete from encrypted_credentials where org_id <> $1', [org]);
     const leaveOthersAt = async (key: string) => {
-      for (const table of ['beneficiaries', 'bitcoin_wallets']) await w.admin.query(`update ${table} set key_id = $2 where org_id <> $1`, [org, key]);
+      for (const table of ['beneficiaries', 'bitcoin_wallets', 'statement_accounts'])
+        await w.admin.query(`update ${table} set key_id = $2 where org_id <> $1 and key_id is not null`, [org, key]);
     };
     await leaveOthersAt('test-2');
     const added = await owner.post(`${url}/recipients`, { name: 'Key change', country: 'ZA', currency: 'ZAR', accountNumber: '62009998888' });
@@ -79,6 +81,13 @@ describe('stored credentials', () => {
        values ($1, $2, 'w', 'signet', 'TBTC', $3, $4, $5, 'test-1', repeat('0', 64), $6)`,
       [walletId, org, await account('COINS', 'ASSET'), await account('FEES', 'EXPENSE'), seal(w.keyring, 'a descriptor', secretContext.bitcoinWallet(org, walletId)), owner.id],
     );
+    const bank = (await owner.post(`${url}/accounts`, { code: 'BANK', name: 'Bank', type: 'ASSET', currency: 'ZAR' })).body.id;
+    const statement = (number: string, amount: string) => ({
+      name: 'statement.ofx',
+      content: Buffer.from(ofx({ account: number, lines: [{ date: '20261103', amount, id: `F${amount}`, name: 'Fee' }] })).toString('base64'),
+    });
+    const imports = `${url}/accounts/${bank}/statement/imports`;
+    expect((await owner.post(imports, statement('62001230000', '-1.00'))).status).toBe(201);
     const op = await Operator.connect(inject('ownerUrl'), 'test-rewrap');
     expect(await op.rewrapSecrets(ring('test-2'))).toBeGreaterThan(1);
     expect(await op.rewrapSecrets(ring('test-2'))).toBe(0);
@@ -87,9 +96,13 @@ describe('stored credentials', () => {
     expect(open(onlyNew, await accountEnvelope(), secretContext.beneficiary(org, added.body.id))).toBe('62009998888');
     const { descriptor_envelope } = (await w.admin.query('select descriptor_envelope from bitcoin_wallets where id = $1', [walletId])).rows[0];
     expect(open(onlyNew, descriptor_envelope, secretContext.bitcoinWallet(org, walletId))).toBe('a descriptor');
+    const { rows } = await w.admin.query('select key_id, account_envelope from statement_accounts where org_id = $1', [org]);
+    expect(rows).toMatchObject([{ key_id: 'test-2' }]);
+    expect(open(onlyNew, rows[0].account_envelope, secretContext.statementAccount(org, bank))).toBe('62001230000');
     await leaveOthersAt('test-1');
     await op.rewrapSecrets(ring('test-1')); // the running app only has the first key
     await op.close();
+    expect((await owner.post(imports, statement('62005559999', '-2.00'))).code).toBe('OTHER_BANK_ACCOUNT');
   });
 
   it('no password, code, token, key or credential reaches the logs or audit trail', async () => {

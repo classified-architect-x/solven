@@ -8,6 +8,7 @@ The running API describes itself in OpenAPI 3.1 at `/openapi.json`. That file is
 - **Every request that changes something must send `X-Solven-CSRF: 1`.**
 - Signing in sets a cookie. There are no API tokens yet.
 - Every response carries `X-Request-Id`, which also appears in the audit trail.
+- Statement files travel as base64 inside JSON, up to 3 MB. Every other request is limited to 64 KB.
 - An organisation you do not belong to looks exactly like one that does not exist (`404`).
 
 Errors always have this shape. Rely on `code`, not on the message:
@@ -22,7 +23,7 @@ Errors always have this shape. Rely on `code`, not on the message:
 | 401 | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `MFA_REQUIRED`, `INVALID_MFA_CODE` |
 | 403 | `PERMISSION_DENIED`, `MFA_ENROLMENT_REQUIRED`, `MFA_STEP_UP_REQUIRED`, `ROLE_NOT_ALLOWED`, `CSRF_CHECK_FAILED` |
 | 404 | `NOT_FOUND`, `INVITATION_NOT_VALID` |
-| 409 | `LAST_OWNER`, `ALREADY_FROZEN`, `EMAIL_IN_USE` and similar conflicts |
+| 409 | `LAST_OWNER`, `ALREADY_FROZEN`, `EMAIL_IN_USE`, `SUSPECTED_DUPLICATES` and similar conflicts |
 | 429 | `RATE_LIMITED`, `TOO_MANY_ATTEMPTS` |
 | 503 | `READ_ONLY_MODE`, `SERVICE_BUSY`, `SERVICE_UNAVAILABLE`, `BITCOIN_UNAVAILABLE` |
 
@@ -63,6 +64,11 @@ The rest are under `/v1/organisations/{orgId}`. † needs a code entered in the 
 | `GET /accounts`, `GET /journal` | Balances and entries | `ledger:read` |
 | `POST /accounts`, `POST /accounts/{id}/close` | Open, close | `ledger:accounts:manage` † |
 | `POST /journal`, `POST /journal/{id}/reverse` | Post by hand, reverse | `ledger:post` † |
+| `GET /statements`, `GET /accounts/{id}/statement` | How accounts compare with their bank statements | `ledger:read` |
+| `POST /accounts/{id}/statement/preview` | Read a statement file without keeping anything | `ledger:post` † |
+| `POST …/statement/imports`, `DELETE …/imports/{importId}` | Import a file, take back the newest | `ledger:post` † |
+| `POST …/statement/matches`, `…/matches/ready`, `DELETE …/matches/{matchId}` | Match lines, make all certain matches, undo | `ledger:post` † |
+| `POST …/statement/entries` | Post entries for bank lines the ledger does not know | `ledger:post` † |
 | `GET /limits`, `GET /recipients`, `GET /transactions`, `GET /transactions/{id}` | Read | `transactions:read` |
 | `PUT /limits` | Set limits for a currency | `policies:manage` † |
 | `POST /recipients`, `PUT /recipients/{id}/account`, `PUT /recipients/{id}/status` | Manage recipients | `beneficiaries:manage` † |

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { type Account, call, type Money } from '../api';
-import { Amount, Badge, CURRENCIES, Dialog, Field, Form, Loaded, Page, Panel, plain, Select, Tag, useApp, useLoad, when } from '../ui';
+import { Amount, Badge, CURRENCIES, Dialog, Field, Form, Loaded, onDay, Page, Panel, plain, Select, Tag, useApp, useLoad, when } from '../ui';
 
 interface Line {
   accountId: string;
@@ -14,10 +14,12 @@ interface Entry {
   kind: string;
   description: string;
   reversed: boolean;
+  happenedOn: string | null;
   postedAt: string;
   postedBy: string;
   lines: Line[];
 }
+const today = () => new Date().toLocaleDateString('sv');
 const TYPES: [string, string][] = [
   ['ASSET', 'Asset: money or things you own'],
   ['LIABILITY', 'Liability: what you owe'],
@@ -126,7 +128,10 @@ export function Ledger() {
                     <td>
                       {e.description}
                       <br />
-                      <span className="small muted">{e.kind}</span>
+                      <span className="small muted">
+                        {e.kind}
+                        {e.happenedOn && `, for ${onDay(e.happenedOn)}`}
+                      </span>
                     </td>
                     <td>
                       {e.lines.map((l) => (
@@ -183,6 +188,7 @@ export function Ledger() {
               const amount = plain(v.amount);
               await call('POST', `${url}/journal`, {
                 description: v.description,
+                ...(v.happenedOn ? { happenedOn: v.happenedOn } : {}),
                 lines: [
                   { accountId: v.debit, direction: 'DEBIT', amount },
                   { accountId: v.credit, direction: 'CREDIT', amount },
@@ -191,7 +197,10 @@ export function Ledger() {
               await done();
             }}
           >
-            <Field label="Description" name="description" maxLength={200} />
+            <div className="fields">
+              <Field label="Description" name="description" maxLength={200} />
+              <Field label="When it happened" name="happenedOn" type="date" required={false} max={today()} hint="Leave empty for today." />
+            </div>
             <div className="fields">
               <Select label="Debit" name="debit" options={choices} />
               <Select label="Credit" name="credit" defaultValue={active[1]?.id} options={choices} />

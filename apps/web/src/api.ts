@@ -112,6 +112,94 @@ export interface Alerts {
   alerts: { id: string; severity: 'info' | 'warning' | 'critical'; message: string; link: string; openedAt: string; canDismiss: boolean }[];
   tracking: { state: 'on' | 'late' | 'paused' | 'off'; lastRunAt: string | null; sendingFailedSince: string | null };
 }
+export interface StatementAccount {
+  id: string;
+  code: string;
+  name: string;
+  currency: string;
+  status: string;
+  bankAccount: string | null;
+  imports: number;
+  coveredTo: string | null;
+  gap: Money | null;
+  openLines: number;
+  overdueEntries: number;
+}
+export interface MoneyLine {
+  date: string;
+  description: string;
+  amount: Money;
+}
+export interface BankLine extends MoneyLine {
+  id: string;
+  opening: boolean;
+  candidates: { id: string; entryNumber: number; date: string; description: string }[];
+  openPayment: { id: string; reference: string } | null;
+}
+export interface LedgerLine extends MoneyLine {
+  id: string;
+  entryNumber: number;
+  overdue: boolean;
+}
+export interface StatementDetail {
+  account: { id: string; name: string; currency: string; bankAccount: string | null };
+  covered: { from: string; to: string } | null;
+  bankBalance: { amount: Money; on: string; later: Money } | null;
+  ledgerBalance: Money;
+  gap: Money | null;
+  ready: number;
+  bank: { total: number; sum: Money; lines: BankLine[] };
+  ledger: { total: number; sum: Money; overdue: number; lines: LedgerLine[] };
+  matches: { id: string; how: 'automatic' | 'manual' | 'recorded'; by: string; at: string; bank: MoneyLine[]; ledger: (MoneyLine & { entryNumber: number })[] }[];
+  imports: {
+    id: string;
+    fileName: string;
+    format: string;
+    from: string;
+    to: string;
+    closing: Money | null;
+    checked: boolean;
+    added: number;
+    importedBy: string;
+    importedAt: string;
+    canRemove: boolean;
+  }[];
+}
+export interface CsvLayout {
+  delimiter: string;
+  skip: number;
+  date: number | null;
+  description: number[];
+  amount: number | null;
+  direction: number | null;
+  moneyIn: number | null;
+  moneyOut: number | null;
+  balance: number | null;
+  dateOrder: string | null;
+  decimal: string | null;
+  plusIsOut: boolean;
+}
+export interface StatementPreview {
+  format: string;
+  csv: { columns: string[]; sample: string[][]; layout: CsvLayout; problem: string | null } | null;
+  statement: {
+    bankAccount: string | null;
+    from: string;
+    to: string;
+    opening: Money | null;
+    closing: Money | null;
+    checked: boolean;
+    notes: string[];
+    moneyIn: { count: number; total: Money };
+    moneyOut: { count: number; total: Money };
+    fresh: number;
+    known: number;
+    suspectedTotal: number;
+    suspected: (MoneyLine & { likeDate: string; likeDescription: string })[];
+    gapAfter: Money | null;
+    lines: MoneyLine[];
+  } | null;
+}
 export interface BitcoinNetwork {
   id: string;
   name: string;

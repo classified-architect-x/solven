@@ -88,7 +88,7 @@ Reviewed with every change to authentication, permissions, cryptography, money m
 
 ## 9. Prompt injection
 
-- **Attack surface:** Text an AI agent reads (planned)
+- **Attack surface:** Text an AI agent reads (planned), including bank statement lines, which anyone who pays can write
 - **Security boundary:** AI model → SOLVEN
 - **Potential impact:** An agent proposes something harmful
 - **Prevention:** Agents can never hold approval, freeze, credential or membership permissions; the policy engine takes no free text
@@ -225,3 +225,13 @@ Reviewed with every change to authentication, permissions, cryptography, money m
 - **Detection:** Decryption errors
 - **Recovery:** Rotate keys; migrate algorithm using the envelope's version
 - **Residual risk:** Not independently reviewed
+
+## 23. Altered or hostile statement files
+
+- **Attack surface:** Bank statement files that people import, and the text in them
+- **Security boundary:** File → SOLVEN
+- **Potential impact:** A missing or false payment goes unnoticed; a wrong entry is posted; the server is slowed or crashed
+- **Prevention:** Importing posts nothing; a file's balances must fit its lines; contradictions, document types, deep nesting and oversized files are refused; invisible and direction-changing characters are removed; another account's statement is refused; the file can only be imported by people who may post, with a recent second factor
+- **Detection:** The last balance is compared with everything imported; missing payments raise an alert; imports are in the audit trail with the file's fingerprint
+- **Recovery:** Remove the import; reverse a wrong entry; download the statement again
+- **Residual risk:** Someone who may import can change a file so that it still adds up. Only a direct connection to the bank, or a second person with their own download, would show that

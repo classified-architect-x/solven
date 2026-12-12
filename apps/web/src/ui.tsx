@@ -64,6 +64,17 @@ export const Amount = ({ value }: { value: Money }) => (
 );
 export const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '–');
 
+/** A day without a time, shown as that day wherever the reader is. */
+export const onDay = (date: string | null) => (date ? new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '\u2013');
+/** Adds exactly, in whole cents. */
+export function total(values: Money[], currency: string): Money {
+  const minor = values.reduce((sum, v) => sum + BigInt(v.minor), 0n);
+  const places = values[0]?.amount.split('.')[1]?.length ?? 2;
+  const digits = (minor < 0n ? -minor : minor).toString().padStart(places + 1, '0');
+  const at = digits.length - places;
+  return { amount: `${minor < 0n ? '-' : ''}${digits.slice(0, at)}${places ? `.${digits.slice(at)}` : ''}`, minor: minor.toString(), currency };
+}
+
 const STATES: Record<string, [string, string]> = {
   PROPOSED: ['Proposed', ''],
   HELD: ['On hold: information missing', 'warn'],

@@ -81,6 +81,15 @@ describe('one organisation cannot reach another', () => {
       ['POST', `/bitcoin/wallets/${id}/archive`],
       ['GET', '/alerts'],
       ['POST', `/alerts/${id}/dismiss`],
+      ['GET', '/statements'],
+      ['GET', `/accounts/${id}/statement`],
+      ['POST', `/accounts/${id}/statement/preview`, { name: 'x', content: 'eA==' }],
+      ['POST', `/accounts/${id}/statement/imports`, { name: 'x', content: 'eA==' }],
+      ['DELETE', `/accounts/${id}/statement/imports/${id}`],
+      ['POST', `/accounts/${id}/statement/matches`, { bankLineIds: ['1'], ledgerLineIds: ['1'] }],
+      ['POST', `/accounts/${id}/statement/matches/ready`],
+      ['DELETE', `/accounts/${id}/statement/matches/${id}`],
+      ['POST', `/accounts/${id}/statement/entries`, { bankLineIds: ['1'], otherAccountId: id }],
       ['GET', '/supply'],
       ['POST', '/supply/orders', { supplierId: id, number: '1', currency: 'ZAR', lines: [{ description: 'x', quantity: 1, unitPrice: '1' }] }],
       ['POST', `/supply/orders/${id}/decision`, { decision: 'approve' }],
@@ -136,6 +145,25 @@ describe('the database enforces isolation by itself', () => {
     for (const table of tables) {
       const { rows } = await w.db.transaction({}, (tx) => tx.query(`select count(*)::int as n from ${table}`));
       expect(rows[0].n, table).toBe(0);
+    }
+  });
+
+  it('guards every table that belongs to an organisation, also ones added later', async () => {
+    const { rows } = await w.admin.query<{ name: string; guarded: boolean }>(
+      `select c.relname as name, c.relrowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid) as guarded
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attname = 'org_id' and not a.attisdropped
+       where n.nspname = 'public' and c.relkind = 'r'`,
+    );
+    expect(rows.length).toBeGreaterThan(25);
+    expect(rows.filter((r) => !r.guarded)).toEqual([]);
+    for (const { name } of rows) {
+      const unscoped = await w.db
+        .transaction({}, (tx) => tx.query(`select 1 from ${name} limit 1`))
+        .then(
+          (r) => r.rowCount,
+          (err: Error) => err.message,
+        );
+      expect([name, unscoped]).toEqual([name, expect.toBeOneOf([0, expect.stringMatching(/permission denied/)])]);
     }
   });
 

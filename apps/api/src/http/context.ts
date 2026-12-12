@@ -14,6 +14,7 @@ import type { LedgerService } from '../ledger.js';
 import type { OrganisationService } from '../organisations/service.js';
 import type { PaymentService } from '../payments/service.js';
 import type { PaymentSettings } from '../payments/settings.js';
+import type { StatementService } from '../statements/service.js';
 import type { SupplyService } from '../supply.js';
 import type { Tracker } from '../tracker.js';
 
@@ -55,9 +56,10 @@ export interface Services {
   readonly supply: SupplyService;
   readonly bitcoin: BitcoinService;
   readonly alerts: AlertService;
+  readonly statements: StatementService;
   /** Sign-in style routes: requests per minute from one address. */
   readonly signInRateLimit: number;
-  /** Routes that make SOLVEN ask services outside it: requests per minute from one address. */
+  /** Routes that ask services outside SOLVEN or read whole files: requests per minute from one address. */
   readonly outsideRateLimit: number;
 }
 

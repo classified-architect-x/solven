@@ -11,8 +11,12 @@ SOLVEN is software you run yourself. The project receives no data from your inst
 | IP address and browser name for each session | So people can recognise their sessions | Not deleted automatically |
 | Recipients: name, country and encrypted account number | To pay them | Until removed by the operator |
 | Public descriptors of Bitcoin wallets, encrypted | To show balances and prepare payments. They reveal every address of the wallet | Until removed by the operator |
+| Bank statement lines: day, amount and the bank's text, which can name people | To compare with the ledger | Until the import is removed |
+| Bank account numbers from statements, encrypted | To recognise a statement of another account | Until the account's last import is removed |
 | Audit events, including the email of people invited | Accountability | Permanently, by design |
 | Security events with IP address | To detect abuse | Not deleted automatically |
+
+Statement files are read and not kept. Their names are shown without account numbers.
 
 Request logs contain IP addresses and web addresses, but never passwords, codes, cookies or keys. Tests check this.
 

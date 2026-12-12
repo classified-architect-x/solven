@@ -6,6 +6,8 @@ Notable changes, newest first. There has been no release yet.
 
 ### Added
 
+- Bank statements: import CSV, OFX, camt.053 and MT940 files, compare them with the ledger, match or record each line, and alerts about what does not fit
+- Ledger entries can carry the day something happened, if that was before it was written down
 - Automatic tracking: open payments and wallets are followed in the background, and confirmed outcomes are recorded without anyone asking
 - Alerts inside SOLVEN, and optional short messages to one outside address such as a phone
 - Bitcoin: watch-only wallets, network status, and payments with test coins that the owner signs in their own wallet

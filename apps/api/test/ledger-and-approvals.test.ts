@@ -44,7 +44,7 @@ describe('ledger', () => {
     ]) {
       await expect(asApp(sql), sql).rejects.toThrow(/permission denied/);
     }
-    for (const sql of ['update journal_lines set amount = 1', 'delete from journal_entries', 'truncate journal_lines'])
+    for (const sql of ['update journal_lines set amount = 1', 'delete from journal_entries', 'truncate journal_lines cascade'])
       await expect(w.admin.query(sql), sql).rejects.toThrow(/append-only/);
     const late = `insert into journal_lines (org_id, entry_id, account_id, direction, amount, currency) values ($1, $2, $3, 'DEBIT', 1, 'ZAR')`;
     await expect(asApp(late, [b.org, id, b.bank])).rejects.toThrow(/cannot be added to/);

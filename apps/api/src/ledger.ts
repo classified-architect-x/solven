@@ -18,6 +18,8 @@ export function ledgerRefusal(err: unknown): never {
       throw new AppError(422, 'INSUFFICIENT_FUNDS', 'This would take an account below zero.');
     case 'ledger_account_open':
       throw new AppError(409, 'ACCOUNT_CLOSED', 'One of these accounts is closed.');
+    case 'entry_not_from_the_future':
+      throw new AppError(422, 'DATE_IN_FUTURE', 'An entry cannot be dated in the future.');
     default:
       throw err;
   }
@@ -47,6 +49,14 @@ export async function balanceOf(tx: Tx, accountId: string): Promise<bigint> {
   return BigInt(balance);
 }
 
+/** Money set aside for approved payments cannot be posted away from under them. */
+export async function keepHeldMoney(tx: Tx, accountIds: Iterable<string>): Promise<void> {
+  for (const id of new Set(accountIds)) {
+    const held = await heldFrom(tx, id);
+    if (held > 0n && (await balanceOf(tx, id)) < held) throw new AppError(422, 'FUNDS_HELD', 'This would use money already set aside for an approved payment.');
+  }
+}
+
 export async function insertEntry(
   tx: Tx,
   e: {
@@ -58,11 +68,13 @@ export async function insertEntry(
     lines: readonly JournalLineInput[];
     transactionId?: string;
     reversesId?: string;
+    /** The day it really happened, as YYYY-MM-DD, if that was before today. */
+    happenedOn?: string | undefined;
   },
 ): Promise<string> {
   validateJournalLines(e.lines);
   const id = randomUUID();
-  await tx.query('insert into journal_entries (id, org_id, kind, description, transaction_id, reverses_id, posted_by) values ($1, $2, $3, $4, $5, $6, $7)', [
+  await tx.query('insert into journal_entries (id, org_id, kind, description, transaction_id, reverses_id, posted_by, happened_on) values ($1, $2, $3, $4, $5, $6, $7, $8)', [
     id,
     e.orgId,
     e.kind,
@@ -70,6 +82,7 @@ export async function insertEntry(
     e.transactionId ?? null,
     e.reversesId ?? null,
     e.postedBy,
+    e.happenedOn ?? null,
   ]);
   for (const l of [...e.lines].sort((a, b) => (a.accountId < b.accountId ? -1 : 1))) {
     await tx.query('insert into journal_lines (org_id, entry_id, account_id, direction, amount, currency) values ($1, $2, $3, $4, $5, $6)', [
@@ -166,7 +179,7 @@ export class LedgerService {
   async post(
     session: Session,
     orgId: string,
-    input: { description: string; lines: { accountId: string; direction: Direction; amount: string }[] },
+    input: { description: string; happenedOn?: string | undefined; lines: { accountId: string; direction: Direction; amount: string }[] },
     meta: RequestMeta,
   ): Promise<{ id: string }> {
     return inOrganisation(this.#deps, session, orgId, 'ledger:post', async (tx) => {
@@ -181,8 +194,11 @@ export class LedgerService {
         const { amount, currency } = parseMoney(l.amount, account.currency);
         return { accountId: l.accountId, direction: l.direction, amount, currency };
       });
-      const id = await insertEntry(tx, { orgId, kind: 'manual', description: input.description.trim(), postedBy: session.userId, lines });
-      await this.#keepHeldMoney(tx, lines);
+      const id = await insertEntry(tx, { orgId, kind: 'manual', description: input.description.trim(), postedBy: session.userId, happenedOn: input.happenedOn, lines });
+      await keepHeldMoney(
+        tx,
+        lines.map((l) => l.accountId),
+      );
       await audit(tx, meta, {
         orgId,
         userId: session.userId,
@@ -212,7 +228,10 @@ export class LedgerService {
       );
       const lines = reversalLines(rows.map((r) => ({ accountId: r.account_id, direction: r.direction, amount: BigInt(r.amount), currency: r.currency })));
       const id = await insertEntry(tx, { orgId, kind: 'reversal', description: reason.trim(), postedBy: session.userId, reversesId: entryId, lines });
-      await this.#keepHeldMoney(tx, lines);
+      await keepHeldMoney(
+        tx,
+        lines.map((l) => l.accountId),
+      );
       await audit(tx, meta, {
         orgId,
         userId: session.userId,
@@ -237,11 +256,12 @@ export class LedgerService {
         description: string;
         transaction_id: string | null;
         reversed: boolean;
+        happened_on: string | null;
         posted_at: Date;
         posted_by: string;
         lines: { accountId: string; code: string; name: string; direction: Direction; amount: string; currency: string }[];
       }>(
-        `select e.id, e.number::text, e.kind, e.description, e.transaction_id, e.posted_at, coalesce(u.display_name, 'SOLVEN') as posted_by,
+        `select e.id, e.number::text, e.kind, e.description, e.transaction_id, e.happened_on::text, e.posted_at, coalesce(u.display_name, 'SOLVEN') as posted_by,
                 exists (select 1 from journal_entries r where r.reverses_id = e.id) as reversed,
                 (select json_agg(json_build_object('accountId', l.account_id, 'code', a.code, 'name', a.name, 'direction', l.direction, 'amount', l.amount::text, 'currency', l.currency) order by l.direction desc, a.code)
                  from journal_lines l join ledger_accounts a on a.id = l.account_id where l.entry_id = e.id) as lines
@@ -257,18 +277,11 @@ export class LedgerService {
         description: r.description,
         transactionId: r.transaction_id,
         reversed: r.reversed,
+        happenedOn: r.happened_on,
         postedAt: r.posted_at,
         postedBy: r.posted_by,
         lines: r.lines.map((l) => ({ accountId: l.accountId, code: l.code, name: l.name, direction: l.direction, amount: toDTO(money(BigInt(l.amount), l.currency)) })),
       }));
     });
-  }
-
-  /** Money set aside for approved payments cannot be posted away from under them. */
-  async #keepHeldMoney(tx: Tx, lines: readonly JournalLineInput[]): Promise<void> {
-    for (const id of new Set(lines.map((l) => l.accountId))) {
-      const held = await heldFrom(tx, id);
-      if (held > 0n && (await balanceOf(tx, id)) < held) throw new AppError(422, 'FUNDS_HELD', 'This would use money already set aside for an approved payment.');
-    }
   }
 }

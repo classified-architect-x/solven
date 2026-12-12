@@ -117,6 +117,15 @@ export class Operator {
         await this.#client.query('update bitcoin_wallets set descriptor_envelope = $2, key_id = $3 where id = $1', [w.id, next, envelopeKeyId(next)]);
         moved++;
       }
+      const statements = await this.#client.query<{ ledger_account_id: string; org_id: string; account_envelope: string }>(
+        'select ledger_account_id, org_id, account_envelope from statement_accounts where key_id <> $1 for update',
+        [keyring.activeKeyId],
+      );
+      for (const s of statements.rows) {
+        const next = rewrap(keyring, s.account_envelope, secretContext.statementAccount(s.org_id, s.ledger_account_id));
+        await this.#client.query('update statement_accounts set account_envelope = $2, key_id = $3 where ledger_account_id = $1', [s.ledger_account_id, next, envelopeKeyId(next)]);
+        moved++;
+      }
       const totp = await this.#client.query<{ user_id: string; secret_envelope: string }>('select user_id, secret_envelope from user_totp for update');
       for (const t of totp.rows) {
         if (envelopeKeyId(t.secret_envelope) === keyring.activeKeyId) continue;
