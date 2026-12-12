@@ -183,6 +183,23 @@ describe('when the database goes away', () => {
   });
 });
 
+describe('when the database is too busy', () => {
+  it('says the change was not done, and it really was not', async () => {
+    const owner = await w.person('busy');
+    const org = await w.organisation(owner);
+    const url = `/v1/organisations/${org}`;
+    const freeze = () => owner.post(`${url}/freezes`, { scope: 'organisation', reason: 'while busy' });
+    // Hold the lock that every audit record of this organisation needs.
+    await w.admin.query('begin');
+    await w.admin.query(`select pg_advisory_xact_lock(hashtextextended('audit-chain:' || $1, 0))`, [org]);
+    const during = await freeze();
+    await w.admin.query('rollback');
+    expect([during.status, during.code]).toEqual([503, 'SERVICE_BUSY']);
+    expect((await owner.get(`${url}/controls`)).body.freezes).toEqual([]);
+    expect((await freeze()).status).toBe(201);
+  });
+});
+
 describe('migrations', () => {
   it('are safe to run again', async () => {
     expect(await migrate(inject('ownerUrl'))).toBe(0);

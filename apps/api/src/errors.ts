@@ -37,6 +37,16 @@ export function isDatabaseUnavailable(err: unknown): boolean {
   return !(err instanceof pg.DatabaseError) && /connection terminated|timeout exceeded when trying to connect|client has encountered a connection error/i.test(err.message);
 }
 
+const BUSY_CODES = new Set(['57014', '55P03', '25P03', '40P01', '40001']);
+
+/**
+ * PostgreSQL gave up on the transaction: a time limit, a lock it could not get
+ * or a conflict. It has been rolled back, so none of it took effect.
+ */
+export function isDatabaseBusy(err: unknown): boolean {
+  return err instanceof pg.DatabaseError && err.code !== undefined && BUSY_CODES.has(err.code);
+}
+
 /** Error fields that are safe to log. PostgreSQL's `detail` can quote row values. */
 export function loggableError(err: unknown): Record<string, unknown> {
   if (!(err instanceof Error)) return { type: typeof err };

@@ -24,9 +24,9 @@ Errors always have this shape. Rely on `code`, not on the message:
 | 404 | `NOT_FOUND`, `INVITATION_NOT_VALID` |
 | 409 | `LAST_OWNER`, `ALREADY_FROZEN`, `EMAIL_IN_USE` and similar conflicts |
 | 429 | `RATE_LIMITED`, `TOO_MANY_ATTEMPTS` |
-| 503 | `READ_ONLY_MODE`, `SERVICE_UNAVAILABLE` |
+| 503 | `READ_ONLY_MODE`, `SERVICE_BUSY`, `SERVICE_UNAVAILABLE` |
 
-After `SERVICE_UNAVAILABLE`, nothing was confirmed. Check the current state before trying again.
+After `SERVICE_BUSY`, the change was not made and you can try again. After `SERVICE_UNAVAILABLE`, the outcome is unknown, so check the current state first.
 
 ## Endpoints
 

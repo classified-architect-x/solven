@@ -19,7 +19,7 @@ import type { Config } from '../config.js';
 import { ControlService, platformControls } from '../controls.js';
 import { CredentialService } from '../credentials.js';
 import type { Database } from '../db.js';
-import { AppError, isDatabaseUnavailable, loggableError, unauthenticated } from '../errors.js';
+import { AppError, isDatabaseBusy, isDatabaseUnavailable, loggableError, unauthenticated } from '../errors.js';
 import { OrganisationService } from '../organisations/service.js';
 import type { Keyring } from '../security/envelope.js';
 import { type App, cookieName, metaOf, type Services } from './context.js';
@@ -90,6 +90,10 @@ export async function buildApp(options: AppOptions): Promise<App> {
       return send(400, 'VALIDATION_FAILED', 'Some fields are missing or not valid.', fields);
     }
     if (err instanceof SolvenDomainError) return send(422, err.code, err.message);
+    if (isDatabaseBusy(err)) {
+      req.log.error({ error: loggableError(err) }, 'database too busy');
+      return send(503, 'SERVICE_BUSY', 'SOLVEN was too busy to finish this, so it was not done. Please try again.');
+    }
     if (isDatabaseUnavailable(err)) {
       req.log.error({ error: loggableError(err) }, 'database unavailable');
       return send(503, 'SERVICE_UNAVAILABLE', 'SOLVEN cannot reach its database. Nothing was confirmed; check before trying again.');

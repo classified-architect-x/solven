@@ -28,11 +28,13 @@ Last full run: 2026-12-12, on a clean copy of the project in Kali Linux (WSL) wi
 | Check | Result |
 |---|---|
 | Core tests | 93 passed, 0 failed |
-| API tests, against a real PostgreSQL | 117 passed, 0 failed |
+| API tests, against a real PostgreSQL | 118 passed, 0 failed |
 | Lint, type check, build | Passed |
 | `npm audit`; package signatures | 0 known vulnerabilities; verified |
 | Backup and restore drill | Passed with 10 rows in 13 tables |
 | Deliberately removing 14 protections, one at a time | A test fails for each. At first 12 of 14 did: one gap needed a new test, and one was covered by a second layer. |
+
+**Found by a failed test:** when the test machine froze for 10 seconds, the database cancelled a change and the API reported a general error instead of saying that nothing was done. It now answers `SERVICE_BUSY`, with a test.
 
 **Not run:** the GitHub Actions workflow, including Gitleaks and CodeQL. Load testing. Any independent security review.
 
