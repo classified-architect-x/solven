@@ -16,6 +16,11 @@ export const PERMISSIONS = [
   'transactions:execute',
   'transactions:cancel',
   'transactions:reconcile',
+  'beneficiaries:manage',
+  'policies:manage',
+  'supply:read',
+  'supply:manage',
+  'supply:approve',
   'audit:read',
   'controls:read',
   'controls:freeze',
@@ -30,7 +35,7 @@ export type Permission = (typeof PERMISSIONS)[number];
 export const ROLES = ['owner', 'admin', 'treasurer', 'approver', 'operator', 'auditor', 'viewer'] as const;
 export type Role = (typeof ROLES)[number];
 
-const READ: Permission[] = ['org:read', 'ledger:read', 'transactions:read', 'controls:read', 'agents:read'];
+const READ: Permission[] = ['org:read', 'ledger:read', 'transactions:read', 'supply:read', 'controls:read', 'agents:read'];
 
 export const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> = {
   owner: new Set(PERMISSIONS),
@@ -43,10 +48,12 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> =
     'transactions:execute',
     'transactions:cancel',
     'transactions:reconcile',
+    'beneficiaries:manage',
+    'supply:manage',
     'controls:freeze',
   ]),
-  approver: new Set<Permission>([...READ, 'transactions:approve', 'controls:freeze']),
-  operator: new Set<Permission>([...READ, 'transactions:propose', 'transactions:cancel', 'controls:freeze']),
+  approver: new Set<Permission>([...READ, 'transactions:approve', 'supply:approve', 'controls:freeze']),
+  operator: new Set<Permission>([...READ, 'transactions:propose', 'transactions:cancel', 'supply:manage', 'controls:freeze']),
   auditor: new Set<Permission>([...READ, 'audit:read']),
   viewer: new Set<Permission>(READ),
 };
@@ -64,6 +71,10 @@ export const AGENT_FORBIDDEN_PERMISSIONS: ReadonlySet<Permission> = new Set<Perm
   'ledger:post',
   'transactions:approve',
   'transactions:reconcile',
+  'beneficiaries:manage',
+  'policies:manage',
+  'supply:manage',
+  'supply:approve',
   'controls:freeze',
   'controls:unfreeze',
   'credentials:manage',

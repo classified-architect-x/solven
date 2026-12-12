@@ -37,6 +37,48 @@ describe('one organisation cannot reach another', () => {
       ['DELETE', `/credentials/${id}`],
       ['GET', '/audit'],
       ['GET', '/audit/verification'],
+      ['GET', '/overview'],
+      ['GET', '/security-events'],
+      ['GET', '/accounts'],
+      ['POST', '/accounts', { code: 'X1', name: 'x', type: 'ASSET', currency: 'ZAR' }],
+      ['POST', `/accounts/${id}/close`],
+      ['GET', '/journal'],
+      [
+        'POST',
+        '/journal',
+        {
+          description: 'x',
+          lines: [
+            { accountId: id, direction: 'DEBIT', amount: '1' },
+            { accountId: id, direction: 'CREDIT', amount: '1' },
+          ],
+        },
+      ],
+      ['POST', `/journal/${id}/reverse`, { reason: 'mischief' }],
+      ['GET', '/limits'],
+      ['PUT', '/limits', { currency: 'ZAR', perTransactionMax: '1', dailyMax: '1', autoApproveMax: '0', dualApprovalMin: '1' }],
+      ['GET', '/recipients'],
+      ['POST', '/recipients', { name: 'x', country: 'ZA', currency: 'ZAR', accountNumber: '12345678' }],
+      ['PUT', `/recipients/${id}/account`, { accountNumber: '12345678' }],
+      ['PUT', `/recipients/${id}/status`, { status: 'disabled' }],
+      ['GET', '/transactions'],
+      ['POST', '/transactions', { kind: 'internal_transfer', sourceAccountId: id, destinationAccountId: id, amount: '1', currency: 'ZAR', reference: 'x' }],
+      ['GET', `/transactions/${id}`],
+      ['POST', `/transactions/${id}/approve`, {}],
+      ['POST', `/transactions/${id}/reject`, { reason: 'mischief' }],
+      ['POST', `/transactions/${id}/clear-review`, { reason: 'mischief' }],
+      ['POST', `/transactions/${id}/reevaluate`],
+      ['POST', `/transactions/${id}/cancel`, { reason: 'mischief' }],
+      ['POST', `/transactions/${id}/execute`],
+      ['POST', `/transactions/${id}/reconcile`],
+      ['GET', '/supply'],
+      ['POST', '/supply/orders', { supplierId: id, number: '1', currency: 'ZAR', lines: [{ description: 'x', quantity: 1, unitPrice: '1' }] }],
+      ['POST', `/supply/orders/${id}/decision`, { decision: 'approve' }],
+      ['POST', `/supply/orders/${id}/deliveries`, { lines: [{ orderLineId: id, quantity: 1 }] }],
+      ['POST', `/supply/orders/${id}/invoices`, { number: '1', currency: 'ZAR', total: '1', lines: [{ orderLineId: id, quantity: 1, unitPrice: '1' }] }],
+      ['POST', `/supply/invoices/${id}/match`],
+      ['POST', `/supply/invoices/${id}/cancel`],
+      ['POST', `/supply/invoices/${id}/pay`, { sourceAccountId: id, destinationAccountId: id }],
     ];
     // If someone adds an organisation route, this test must be extended too.
     const documented = Object.entries((await w.anonymous().get('/openapi.json')).body.paths as Record<string, object>)
@@ -45,8 +87,8 @@ describe('one organisation cannot reach another', () => {
     expect(routes).toHaveLength(documented);
     const nowhere = '00000000-0000-4000-8000-000000000000';
     for (const [method, path, body] of routes) {
-      const real = await mallory.send(method, `/v1/organisations/${orgA}${path}`, body);
-      const missing = await mallory.send(method, `/v1/organisations/${nowhere}${path}`, body);
+      const real = await mallory.send(method, `/v1/organisations/${orgA}${path}`, body, { 'idempotency-key': 'outsider-1' });
+      const missing = await mallory.send(method, `/v1/organisations/${nowhere}${path}`, body, { 'idempotency-key': 'outsider-1' });
       expect([real.status, real.body.error.message], `${method} ${path}`).toEqual([404, missing.body.error.message]);
     }
   });
@@ -145,7 +187,7 @@ describe('the database enforces isolation by itself', () => {
 
   it('every table with tenant or personal data has row-level security', async () => {
     const { rows } = await w.admin.query(`select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity order by 1`);
-    expect(rows.map((r) => r.relname)).toEqual(['platform_controls', 'schema_migrations']);
+    expect(rows.map((r) => r.relname)).toEqual(['platform_controls', 'schema_migrations', 'transaction_transitions']);
   });
 
   it('refuses to start with a privileged connection', async () => {
@@ -180,7 +222,7 @@ describe('roles', () => {
   });
 
   it('every permission that grants authority needs a fresh second factor', () => {
-    expect(PERMISSIONS.filter((p) => /:(manage|approve|unfreeze)$/.test(p) && !STEP_UP_PERMISSIONS.has(p))).toEqual(['ledger:accounts:manage']);
+    expect(PERMISSIONS.filter((p) => /:(manage|approve|unfreeze)$/.test(p) && !STEP_UP_PERMISSIONS.has(p))).toEqual(['supply:manage']);
   });
 
   it('a viewer can read but not act, and the refusal is recorded', async () => {

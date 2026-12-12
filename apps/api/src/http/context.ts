@@ -8,7 +8,11 @@ import type { ControlService } from '../controls.js';
 import type { CredentialService } from '../credentials.js';
 import type { Database } from '../db.js';
 import { unauthenticated } from '../errors.js';
+import type { LedgerService } from '../ledger.js';
 import type { OrganisationService } from '../organisations/service.js';
+import type { PaymentService } from '../payments/service.js';
+import type { PaymentSettings } from '../payments/settings.js';
+import type { SupplyService } from '../supply.js';
 
 /**
  * Who may call a route:
@@ -39,6 +43,10 @@ export interface Services {
   readonly organisations: OrganisationService;
   readonly controls: ControlService;
   readonly credentials: CredentialService;
+  readonly ledger: LedgerService;
+  readonly paymentSettings: PaymentSettings;
+  readonly payments: PaymentService;
+  readonly supply: SupplyService;
   /** Sign-in style routes: requests per minute from one address. */
   readonly signInRateLimit: number;
 }

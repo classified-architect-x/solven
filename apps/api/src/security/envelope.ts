@@ -171,4 +171,5 @@ export function envelopeKeyId(envelope: string): string {
 export const secretContext = {
   totp: (userId: string) => `totp/${userId}`,
   credential: (orgId: string, credentialId: string) => `credential/${orgId}/${credentialId}`,
+  beneficiary: (orgId: string, beneficiaryId: string) => `beneficiary/${orgId}/${beneficiaryId}`,
 } as const;

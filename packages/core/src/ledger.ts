@@ -76,3 +76,16 @@ export function internalTransferLines(params: { type: AccountType; sourceAccount
   validateJournalLines(lines);
   return lines;
 }
+
+/**
+ * Lines for money leaving the organisation: credit the ASSET it leaves, debit
+ * the LIABILITY it settles or the EXPENSE it is for.
+ */
+export function externalPaymentLines(params: { sourceAccountId: string; destinationAccountId: string; amount: bigint; currency: string }): JournalLineInput[] {
+  const lines: JournalLineInput[] = [
+    { accountId: params.destinationAccountId, direction: 'DEBIT', amount: params.amount, currency: params.currency },
+    { accountId: params.sourceAccountId, direction: 'CREDIT', amount: params.amount, currency: params.currency },
+  ];
+  validateJournalLines(lines);
+  return lines;
+}

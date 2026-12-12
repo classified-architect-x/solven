@@ -11,7 +11,7 @@ export interface PlatformControls {
   readonly readOnly: boolean;
 }
 
-async function readPlatform(tx: Tx): Promise<PlatformControls> {
+export async function readPlatform(tx: Tx): Promise<PlatformControls> {
   const { rows } = await tx.query<{ global_freeze: boolean; read_only: boolean }>('select global_freeze, read_only from platform_controls');
   const row = rows[0];
   // A missing row means the state is unknown, which must never read as "all clear".

@@ -6,6 +6,7 @@ import type { Config } from '../../src/config.js';
 import { Database } from '../../src/db.js';
 import { type AppOptions, buildApp } from '../../src/http/app.js';
 import type { App } from '../../src/http/context.js';
+import type { PaymentProvider } from '../../src/payments/provider.js';
 import { Keyring } from '../../src/security/envelope.js';
 
 export const PASSWORD = 'correct horse battery staple';
@@ -51,6 +52,8 @@ export class Person extends Client {
   id = '';
   secret = '';
   recoveryCodes: string[] = [];
+  /** Enter a fresh code whenever one is asked for, as a person would. */
+  autoStepUp = false;
   readonly email: string;
   readonly #world: World;
 
@@ -58,6 +61,13 @@ export class Person extends Client {
     super(world.app);
     this.#world = world;
     this.email = email;
+  }
+
+  override async send(...args: Parameters<Client['send']>): Promise<Reply> {
+    const res = await super.send(...args);
+    if (res.code !== 'MFA_STEP_UP_REQUIRED' || !this.autoStepUp) return res;
+    await this.stepUp();
+    return super.send(...args);
   }
 
   signIn(password = PASSWORD): Promise<Reply> {
@@ -105,7 +115,9 @@ export class World {
     this.#time = time;
   }
 
-  static async start(options: { config?: Partial<Config>; rateLimits?: NonNullable<AppOptions['rateLimits']>; keyring?: Keyring; databaseUrl?: string } = {}): Promise<World> {
+  static async start(
+    options: { config?: Partial<Config>; rateLimits?: NonNullable<AppOptions['rateLimits']>; keyring?: Keyring; databaseUrl?: string; paymentProvider?: PaymentProvider } = {},
+  ): Promise<World> {
     const logs: string[] = [];
     const time = { offset: 0 };
     const keyring = options.keyring ?? new Keyring('test-1', new Map([['test-1', randomBytes(32)]]));
@@ -129,6 +141,7 @@ export class World {
       keyring,
       clock: () => new Date(Date.now() + time.offset),
       rateLimits: options.rateLimits ?? { general: 100_000, signIn: 100_000 },
+      ...(options.paymentProvider ? { paymentProvider: options.paymentProvider } : {}),
       logStream: { write: (line) => void logs.push(line) },
     });
     const admin = new pg.Client({ connectionString: inject('adminUrl') });

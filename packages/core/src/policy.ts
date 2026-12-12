@@ -16,7 +16,14 @@ import type { TransactionState } from './transaction-state.js';
  * Fail closed: any `undefined` input means "the caller could not obtain this
  * fact" and yields DATA_UNAVAILABLE; it is never interpreted as "fine".
  */
-export const POLICY_ENGINE_VERSION = 'transfer-policy/1';
+export const POLICY_ENGINE_VERSION = 'transfer-policy/2';
+
+/**
+ * internal_transfer  between two of the organisation's own ledger accounts
+ * external_payment   leaves the organisation: out of an ASSET account, against
+ *                    the LIABILITY it settles or the EXPENSE it is for
+ */
+export type TransactionKind = 'internal_transfer' | 'external_payment';
 
 export type PolicyDecision = 'APPROVED_BY_POLICY' | 'REQUIRES_HUMAN_APPROVAL' | 'BLOCKED_BY_POLICY' | 'REJECTED' | 'REVIEW_REQUIRED' | 'DATA_UNAVAILABLE';
 
@@ -72,6 +79,7 @@ export interface TransferPolicyInput {
     readonly sourceAccountId: string;
     readonly destinationAccountId: string;
     readonly amount: Money;
+    readonly kind?: TransactionKind;
   };
   readonly controls:
     | {
@@ -94,6 +102,12 @@ export interface TransferPolicyInput {
   readonly automation?: { readonly recipientAllowlisted: boolean; readonly withinTimeWindow: boolean };
   /** Distinct valid human approvals already recorded (0 at proposal time). */
   readonly existingApprovals: number;
+  /**
+   * A qualified person has examined this transaction's risk or screening result
+   * and allowed it to go on. It answers a REVIEW, never a BLOCK, and the
+   * transaction still needs its normal human approvals.
+   */
+  readonly reviewCleared?: boolean;
 }
 
 export interface PolicyResult {
@@ -162,8 +176,14 @@ export function evaluateTransferPolicy(input: TransferPolicyInput): PolicyResult
   };
   accountCheck('source', source);
   accountCheck('destination', destination);
-  if (source && destination && source.type !== destination.type) {
-    fail('intent.account_types', 'REJECT', `Cannot transfer between ${source.type} and ${destination.type} accounts.`);
+  if (source && destination) {
+    if (intent.kind === 'external_payment') {
+      if (source.type !== 'ASSET' || (destination.type !== 'LIABILITY' && destination.type !== 'EXPENSE')) {
+        fail('intent.account_types', 'REJECT', 'A payment leaves an ASSET account and is recorded against a LIABILITY or EXPENSE account.');
+      }
+    } else if (source.type !== destination.type) {
+      fail('intent.account_types', 'REJECT', `Cannot transfer between ${source.type} and ${destination.type} accounts.`);
+    }
   }
 
   // 4. Limits (deny by default when no limit exists for the currency).
@@ -194,7 +214,8 @@ export function evaluateTransferPolicy(input: TransferPolicyInput): PolicyResult
       fail('compliance', 'BLOCK', 'Compliance screening returned a confirmed hit.');
       break;
     case 'POSSIBLE_MATCH':
-      fail('compliance', 'REVIEW', 'Compliance screening returned a possible match requiring qualified human review.');
+      if (input.reviewCleared) pass('compliance', 'Possible screening match was examined and cleared by a person.');
+      else fail('compliance', 'REVIEW', 'Compliance screening returned a possible match requiring qualified human review.');
       break;
     case 'CLEAR':
       pass('compliance', 'Compliance screening clear.');
@@ -207,6 +228,7 @@ export function evaluateTransferPolicy(input: TransferPolicyInput): PolicyResult
   // 7. Risk.
   const risk = input.risk;
   if (!risk) fail('risk', 'DATA', 'Risk assessment unavailable.');
+  else if (risk.level === 'HIGH' && input.reviewCleared) pass('risk', `High risk (score ${risk.score}) was examined and cleared by a person; approval is still required.`);
   else if (risk.level === 'HIGH') fail('risk', 'REVIEW', `High risk (score ${risk.score}): ${risk.factors.map((f) => f.code).join(', ')}.`);
   else pass('risk', `Risk ${risk.level} (score ${risk.score}).`);
 

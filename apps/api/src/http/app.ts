@@ -20,18 +20,27 @@ import { ControlService, platformControls } from '../controls.js';
 import { CredentialService } from '../credentials.js';
 import type { Database } from '../db.js';
 import { AppError, isDatabaseBusy, isDatabaseUnavailable, loggableError, unauthenticated } from '../errors.js';
+import { LedgerService } from '../ledger.js';
 import { OrganisationService } from '../organisations/service.js';
+import { type PaymentProvider, SimulatedProvider } from '../payments/provider.js';
+import { PaymentService } from '../payments/service.js';
+import { PaymentSettings } from '../payments/settings.js';
 import type { Keyring } from '../security/envelope.js';
+import { SupplyService } from '../supply.js';
 import { type App, cookieName, metaOf, type Services } from './context.js';
 import { accountRoutes } from './routes/account.js';
+import { financeRoutes } from './routes/finance.js';
 import { healthRoutes } from './routes/health.js';
 import { organisationRoutes } from './routes/organisations.js';
+import { supplyRoutes } from './routes/supply.js';
 
 export interface AppOptions {
   readonly config: Config;
   readonly db: Database;
   readonly keyring: Keyring;
   readonly clock?: () => Date;
+  /** Defaults to the simulator, the only payment connection that exists. */
+  readonly paymentProvider?: PaymentProvider;
   /** Requests per minute from one address: overall, and on sign-in style routes. */
   readonly rateLimits?: { readonly general: number; readonly signIn: number };
   readonly logStream?: { write(line: string): void };
@@ -62,6 +71,7 @@ export async function buildApp(options: AppOptions): Promise<App> {
   const security = new SecurityLog(db, app.log);
   const auth = new AuthService({ db, keyring, security, ...(options.clock ? { clock: options.clock } : {}) });
   const access = { db, auth };
+  const payments = new PaymentService(access, keyring, options.paymentProvider ?? new SimulatedProvider(db), app.log);
   const services: Services = {
     config,
     db,
@@ -69,6 +79,10 @@ export async function buildApp(options: AppOptions): Promise<App> {
     organisations: new OrganisationService(access),
     controls: new ControlService(access),
     credentials: new CredentialService(access, keyring),
+    ledger: new LedgerService(access),
+    paymentSettings: new PaymentSettings(access, keyring),
+    payments,
+    supply: new SupplyService(access, payments),
     signInRateLimit: limits.signIn,
   };
 
@@ -160,6 +174,8 @@ export async function buildApp(options: AppOptions): Promise<App> {
   await app.register(async (scope) => healthRoutes(scope as unknown as App, services));
   await app.register(async (scope) => accountRoutes(scope as unknown as App, services), { prefix: '/v1' });
   await app.register(async (scope) => organisationRoutes(scope as unknown as App, services), { prefix: '/v1' });
+  await app.register(async (scope) => financeRoutes(scope as unknown as App, services), { prefix: '/v1' });
+  await app.register(async (scope) => supplyRoutes(scope as unknown as App, services), { prefix: '/v1' });
   app.get('/openapi.json', { config: { access: 'public' }, schema: { hide: true } }, async (_req, reply) => reply.send(app.swagger()));
 
   await app.ready();
