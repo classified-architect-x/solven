@@ -156,12 +156,12 @@ describe('payments through a provider', () => {
 });
 
 describe('a real-money connection', () => {
-  it('is refused even with approval forced into the database, and is never contacted', async () => {
+  it('is refused when proposed, and even when an approval is forced into the database, and is never contacted', async () => {
     const sent: PaymentInstruction[] = [];
-    const live: PaymentProvider = {
+    const bank: { -readonly [K in keyof PaymentProvider]: PaymentProvider[K] } = {
       id: 'some-bank',
       name: 'Some bank',
-      mode: 'live',
+      mode: 'simulated',
       absenceIsFinalAfterMs: 0,
       submit: async (i) => {
         sent.push(i);
@@ -169,18 +169,16 @@ describe('a real-money connection', () => {
       },
       lookup: async () => ({ status: 'not_found' }),
     };
-    const world = await World.start({ paymentProvider: live });
+    const world = await World.start({ paymentProvider: bank });
     const c = await Business.open(world);
-    const { id, state } = ok(await c.payment(await c.recipient()));
-    expect(state).toBe('HELD'); // nothing can screen it yet, so it is never called clear
-    await world.admin.query('begin');
-    await world.admin.query('alter table transactions disable trigger user');
-    await world.admin.query(`update transactions set state = 'APPROVED', required_approvals = 0 where id = $1`, [id]);
-    await world.admin.query('alter table transactions enable trigger user');
-    await world.admin.query('commit');
+    const id = await c.approved(c.payment(await c.recipient()));
+    bank.mode = 'live';
+    expect((await c.payment(await c.recipient())).code).toBe('LIVE_PAYMENTS_DISABLED');
+    await world.admin.query(`update transactions set provider_mode = 'live' where id = $1`, [id]);
     const refused = await c.act(id, 'execute', c.treasurer);
+    const state = await c.state(id);
     await world.stop();
-    expect(refused.code).toBe('LIVE_PAYMENTS_DISABLED');
+    expect([refused.code, state]).toEqual(['LIVE_PAYMENTS_DISABLED', 'APPROVED']);
     expect(sent).toEqual([]);
   });
 });

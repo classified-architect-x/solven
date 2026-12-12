@@ -16,7 +16,7 @@ import type { TransactionState } from './transaction-state.js';
  * Fail closed: any `undefined` input means "the caller could not obtain this
  * fact" and yields DATA_UNAVAILABLE; it is never interpreted as "fine".
  */
-export const POLICY_ENGINE_VERSION = 'transfer-policy/2';
+export const POLICY_ENGINE_VERSION = 'transfer-policy/3';
 
 /**
  * internal_transfer  between two of the organisation's own ledger accounts
@@ -80,6 +80,11 @@ export interface TransferPolicyInput {
     readonly destinationAccountId: string;
     readonly amount: Money;
     readonly kind?: TransactionKind;
+    /**
+     * The most that may be paid in network fees on top of the amount, minor
+     * units. It counts towards every limit and must be covered by the balance.
+     */
+    readonly feeLimit?: bigint;
   };
   readonly controls:
     | {
@@ -133,6 +138,8 @@ export function evaluateTransferPolicy(input: TransferPolicyInput): PolicyResult
 
   const { actor, intent, controls, source, destination, policy } = input;
   const amt = intent.amount;
+  const feeLimit = intent.feeLimit ?? 0n;
+  const total = amt.amount + feeLimit;
   const fmt = (v: bigint) => `${formatMoney(money(v, amt.currency))} ${amt.currency}`;
 
   // 1. Emergency controls — evaluated first and never overridable.
@@ -163,6 +170,8 @@ export function evaluateTransferPolicy(input: TransferPolicyInput): PolicyResult
   // 3. Request validity.
   if (amt.amount <= 0n) fail('intent.amount_positive', 'REJECT', 'Amount must be positive.');
   else pass('intent.amount_positive', 'Amount is positive.');
+  if (feeLimit < 0n) fail('intent.fee_limit', 'REJECT', 'The fee limit cannot be negative.');
+  else if (feeLimit > 0n) pass('intent.fee_limit', `Includes up to ${fmt(feeLimit)} in network fees.`);
   if (intent.sourceAccountId === intent.destinationAccountId) {
     fail('intent.distinct_accounts', 'REJECT', 'Source and destination are the same account.');
   }
@@ -191,17 +200,17 @@ export function evaluateTransferPolicy(input: TransferPolicyInput): PolicyResult
   if (!limits) {
     fail('limits.configured', 'BLOCK', `No transfer limits configured for ${amt.currency}; transfers are denied by default.`);
   } else {
-    if (amt.amount > limits.perTransactionMax) fail('limits.per_transaction', 'BLOCK', `Amount exceeds per-transaction limit of ${fmt(limits.perTransactionMax)}.`);
+    if (total > limits.perTransactionMax) fail('limits.per_transaction', 'BLOCK', `Amount exceeds per-transaction limit of ${fmt(limits.perTransactionMax)}.`);
     else pass('limits.per_transaction', `Within per-transaction limit of ${fmt(limits.perTransactionMax)}.`);
     if (input.usedToday === undefined) fail('limits.daily', 'DATA', 'Daily usage could not be computed.');
-    else if (input.usedToday + amt.amount > limits.dailyMax)
+    else if (input.usedToday + total > limits.dailyMax)
       fail('limits.daily', 'BLOCK', `Would exceed daily limit of ${fmt(limits.dailyMax)} (already used ${fmt(input.usedToday)}).`);
     else pass('limits.daily', `Within daily limit of ${fmt(limits.dailyMax)}.`);
   }
 
   // 5. Funds.
   if (input.sourceAvailable === undefined) fail('funds.available', 'DATA', 'Source balance could not be determined.');
-  else if (input.sourceAvailable < amt.amount) fail('funds.available', 'REJECT', `Insufficient funds: available ${fmt(input.sourceAvailable)}.`);
+  else if (input.sourceAvailable < total) fail('funds.available', 'REJECT', `Insufficient funds: available ${fmt(input.sourceAvailable)}.`);
   else pass('funds.available', 'Sufficient ledger balance.');
 
   // 6. Compliance screening — never assumed clear.
@@ -240,17 +249,17 @@ export function evaluateTransferPolicy(input: TransferPolicyInput): PolicyResult
     if (risk.level !== 'LOW') {
       why = `risk is ${risk.level}`;
     } else if (actor.kind === 'user') {
-      autoAllowed = actor.permissions.has('transactions:execute') && amt.amount <= limits.userAutoApproveMax;
+      autoAllowed = actor.permissions.has('transactions:execute') && total <= limits.userAutoApproveMax;
       why = autoAllowed ? '' : `amount above user self-authorisation limit of ${fmt(limits.userAutoApproveMax)} or actor lacks transactions:execute`;
     } else if (actor.autonomyLevel === 4) {
       const a = input.automation;
-      autoAllowed = !!a && a.recipientAllowlisted && a.withinTimeWindow && actor.permissions.has('transactions:execute') && amt.amount <= limits.agentAutomationMax;
+      autoAllowed = !!a && a.recipientAllowlisted && a.withinTimeWindow && actor.permissions.has('transactions:execute') && total <= limits.agentAutomationMax;
       why = autoAllowed ? '' : 'level-4 automation guardrails (allowlist, time window, automation limit) not all satisfied';
     } else {
       why = `agent autonomy level ${actor.autonomyLevel ?? 'unset'} requires human approval`;
     }
     if (!autoAllowed) {
-      requiredApprovals = amt.amount >= limits.dualApprovalMin ? 2 : 1;
+      requiredApprovals = total >= limits.dualApprovalMin ? 2 : 1;
       if (input.existingApprovals >= requiredApprovals) {
         pass('approval', `${input.existingApprovals} of ${requiredApprovals} required human approvals recorded.`);
       } else {

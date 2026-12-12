@@ -87,6 +87,8 @@ export interface Transaction {
   kind: string;
   state: string;
   amount: Money;
+  feeLimit: Money | null;
+  feePaid: Money | null;
   reference: string;
   provider: string;
   providerMode: string;
@@ -104,7 +106,25 @@ export interface Transaction {
   executedAt: string | null;
   finishedAt: string | null;
 }
+export interface BitcoinNetwork {
+  id: string;
+  name: string;
+  currency: string;
+  mode: 'sandbox' | 'live';
+  confirmations: number;
+  sources: string[];
+}
+export interface BitcoinPayment {
+  wallet: string;
+  status: 'prepared' | 'given_out' | 'sent' | 'withdrawn' | 'finished';
+  txid: string;
+  recipientAddress: string;
+  amount: Money;
+  fee: Money;
+  change: { address: string; amount: Money } | null;
+}
 export interface TransactionDetail extends Transaction {
+  bitcoin: BitcoinPayment | null;
   history: { seq: number; from: string | null; to: string; reason: string; actor: string; at: string }[];
   approvals: { name: string; note: string | null; at: string }[];
   evaluation: {

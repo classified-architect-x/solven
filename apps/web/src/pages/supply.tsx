@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { type Account, call, type Invoice, type Order, type Recipient } from '../api';
 import { Amount, Badge, Dialog, Field, Form, Loaded, Page, Panel, plain, Select, Tag, useApp, useLoad } from '../ui';
+import { FeeLimit } from './transactions';
 
 const DELIVERY: Record<string, [string, string]> = { none: ['Nothing received', ''], partial: ['Partly received', 'warn'], complete: ['All received', 'good'] };
 const ENDED = ['REJECTED', 'BLOCKED', 'CANCELLED', 'FAILED'];
@@ -334,12 +335,13 @@ function InvoiceDialog({ invoice, onClose, reload }: { invoice: Invoice; onClose
         <Form
           label="Propose payment"
           submit={async (v) => {
-            await call('POST', `${base}/pay`, { sourceAccountId: v.source, destinationAccountId: v.against });
+            await call('POST', `${base}/pay`, { sourceAccountId: v.source, destinationAccountId: v.against, ...(v.feeLimit ? { feeLimit: plain(v.feeLimit) } : {}) });
             await reload();
           }}
         >
           <Select label="Pay from" name="source" options={usable.filter((a) => a.type === 'ASSET').map((a) => [a.id, `${a.name} (${a.available.amount} available)`])} />
           <Select label="Record it against" name="against" options={usable.filter((a) => a.type === 'LIABILITY' || a.type === 'EXPENSE').map((a) => [a.id, a.name])} />
+          {invoice.total.currency === 'TBTC' && <FeeLimit />}
         </Form>
       )}
       {invoice.transactionId && <a href="#/transactions">Open payments</a>}

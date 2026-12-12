@@ -79,12 +79,21 @@ export function internalTransferLines(params: { type: AccountType; sourceAccount
 
 /**
  * Lines for money leaving the organisation: credit the ASSET it leaves, debit
- * the LIABILITY it settles or the EXPENSE it is for.
+ * the LIABILITY it settles or the EXPENSE it is for. A network fee leaves the
+ * same ASSET and is recorded against its own EXPENSE account.
  */
-export function externalPaymentLines(params: { sourceAccountId: string; destinationAccountId: string; amount: bigint; currency: string }): JournalLineInput[] {
+export function externalPaymentLines(params: {
+  sourceAccountId: string;
+  destinationAccountId: string;
+  amount: bigint;
+  currency: string;
+  fee?: { accountId: string; amount: bigint };
+}): JournalLineInput[] {
+  const { currency, fee } = params;
   const lines: JournalLineInput[] = [
-    { accountId: params.destinationAccountId, direction: 'DEBIT', amount: params.amount, currency: params.currency },
-    { accountId: params.sourceAccountId, direction: 'CREDIT', amount: params.amount, currency: params.currency },
+    { accountId: params.destinationAccountId, direction: 'DEBIT', amount: params.amount, currency },
+    ...(fee ? [{ accountId: fee.accountId, direction: 'DEBIT' as const, amount: fee.amount, currency }] : []),
+    { accountId: params.sourceAccountId, direction: 'CREDIT', amount: params.amount + (fee?.amount ?? 0n), currency },
   ];
   validateJournalLines(lines);
   return lines;

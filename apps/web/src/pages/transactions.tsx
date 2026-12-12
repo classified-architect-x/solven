@@ -1,9 +1,28 @@
 import { useState } from 'react';
 import { type Account, call, type Recipient, type Transaction, type TransactionDetail } from '../api';
-import { Amount, Badge, Dialog, Field, Form, Loaded, Page, Panel, plain, Select, Tag, useApp, useLoad, when } from '../ui';
+import { Amount, Badge, Dialog, Field, Form, Loaded, Page, Panel, plain, Select, stateOf, Tag, useApp, useLoad, when } from '../ui';
+import { BitcoinSteps } from './bitcoin-payment';
 
 export const Simulated = ({ mode }: { mode: string }) =>
-  mode === 'simulated' ? <Tag tone="warn">Simulated</Tag> : mode === 'internal' ? <Tag>Internal</Tag> : <Tag tone="info">{mode}</Tag>;
+  mode === 'simulated' ? (
+    <Tag tone="warn">Simulated</Tag>
+  ) : mode === 'internal' ? (
+    <Tag>Internal</Tag>
+  ) : mode === 'sandbox' ? (
+    <Tag tone="warn">Test coins</Tag>
+  ) : (
+    <Tag tone="info">{mode}</Tag>
+  );
+
+export const FeeLimit = () => (
+  <Field
+    label="Most to pay in network fees"
+    name="feeLimit"
+    inputMode="decimal"
+    defaultValue="0.000005"
+    hint="Added to the amount. The payment is refused if the network asks for more."
+  />
+);
 
 export function Transactions() {
   const { url } = useApp();
@@ -19,7 +38,7 @@ export function Transactions() {
         </button>
       }
     >
-      <p className="strip">Payments to recipients go to a simulator. No real money leaves any bank or wallet.</p>
+      <p className="strip">Bitcoin payments use test coins, and all other payments go to a simulator. No real money leaves any bank or wallet.</p>
       <Panel title="All payments and transfers" flush>
         <Loaded from={list} isEmpty={(d) => d.transactions.length === 0} empty="Nothing here yet. A new payment is only a proposal until someone else approves it.">
           {(d) => (
@@ -46,7 +65,7 @@ export function Transactions() {
                     <td>{t.source}</td>
                     <td>{t.beneficiary ?? t.destination}</td>
                     <td>
-                      <Badge state={t.state} />
+                      <Badge state={stateOf(t)} />
                     </td>
                     <td className="num">
                       <Amount value={t.amount} />
@@ -96,13 +115,18 @@ function NewTransaction({ onClose, onDone }: { onClose: () => void; onDone: (id:
   const [kind, setKind] = useState('external_payment');
   // One key per open form: pressing the button twice cannot create two payments.
   const [key] = useState(() => crypto.randomUUID());
+  const [from, setFrom] = useState('');
   const external = kind === 'external_payment';
   const active = (accounts.data?.accounts ?? []).filter((a) => a.status === 'active');
   const option = (a: Account): [string, string] => [a.id, `${a.name} (${a.available.amount} ${a.currency} available)`];
-  const people = (recipients.data?.recipients ?? []).filter((r) => r.status === 'active');
+  const everyone = (recipients.data?.recipients ?? []).filter((r) => r.status === 'active');
   const sources = external ? active.filter((a) => a.type === 'ASSET') : active;
-  const targets = external ? active.filter((a) => a.type === 'LIABILITY' || a.type === 'EXPENSE') : active;
-  const ready = sources.length > 0 && targets.length > 0 && (!external || people.length > 0);
+  // Only offer what can work with the chosen account: the same currency throughout.
+  const currency = (sources.find((a) => a.id === from) ?? sources[0])?.currency;
+  const people = everyone.filter((r) => r.currency === currency);
+  const targets = active.filter((a) => a.currency === currency && (external ? a.type === 'LIABILITY' || a.type === 'EXPENSE' : true));
+  const ready = sources.length > 0 && (external || targets.length > 1);
+  const missing = external && (!people.length ? 'a recipient' : !targets.length ? 'a liability or expense account' : '');
   return (
     <Dialog title="New payment or transfer" onClose={onClose}>
       <Select
@@ -127,7 +151,7 @@ function NewTransaction({ onClose, onDone }: { onClose: () => void; onDone: (id:
           key={kind}
           label="Propose"
           submit={async (v) => {
-            const currency = active.find((a) => a.id === v.source)?.currency;
+            if (missing) throw new Error(`You need ${missing} in ${currency} first.`);
             const body = {
               kind,
               sourceAccountId: v.source,
@@ -136,17 +160,24 @@ function NewTransaction({ onClose, onDone }: { onClose: () => void; onDone: (id:
               currency,
               reference: v.reference,
               ...(external ? { beneficiaryId: v.recipient } : {}),
+              ...(v.feeLimit ? { feeLimit: plain(v.feeLimit) } : {}),
             };
             onDone((await call<{ id: string }>('POST', `${url}/transactions`, body, { 'idempotency-key': key })).id);
           }}
         >
-          <Select label="From" name="source" options={sources.map(option)} />
+          <Select label="From" name="source" options={sources.map(option)} onChange={(e) => setFrom(e.target.value)} />
+          {missing && (
+            <p className="error">
+              You need {missing} in {currency}. <a href="#/ledger">Accounts</a> · <a href="#/recipients">Recipients</a>
+            </p>
+          )}
           {external && <Select label="Recipient" name="recipient" options={people.map((r) => [r.id, `${r.name} (${r.accountHint}, ${r.currency})`])} />}
           <Select label={external ? 'Record it against' : 'To'} name="destination" options={targets.map((a) => [a.id, `${a.name} (${a.currency})`])} />
           <div className="fields">
             <Field label="Amount" name="amount" inputMode="decimal" placeholder="0.00" />
             <Field label="Reference" name="reference" maxLength={140} />
           </div>
+          {external && currency === 'TBTC' && <FeeLimit />}
           <p className="muted small">Proposing moves nothing. The rules decide whether it needs review or approval.</p>
         </Form>
       )}
@@ -175,6 +206,8 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
       <Loaded from={detail}>
         {(t) => {
           const mine = t.initiatedBy.id === me.id;
+          const bitcoin = t.provider.startsWith('bitcoin-');
+          const ask = bitcoin ? 'Check the network' : 'Ask the provider';
           const ACTIONS: Record<string, [string, string, string][]> = {
             UNDER_REVIEW: mine
               ? [['cancel', 'Cancel', 'danger']]
@@ -189,15 +222,15 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
                   ['reject', 'Reject', 'danger'],
                 ],
             APPROVED: [
-              ['execute', t.kind === 'external_payment' ? 'Send payment' : 'Carry out transfer', 'primary'],
+              ['execute', bitcoin ? 'Prepare for signing' : t.kind === 'external_payment' ? 'Send payment' : 'Carry out transfer', 'primary'],
               ['cancel', 'Cancel', 'danger'],
             ],
             HELD: [
               ['reevaluate', 'Check again', 'primary'],
               ['cancel', 'Cancel', 'danger'],
             ],
-            EXECUTING: [['reconcile', 'Ask the provider', 'primary']],
-            OUTCOME_UNKNOWN: [['reconcile', 'Ask the provider', 'primary']],
+            EXECUTING: [['reconcile', ask, bitcoin ? '' : 'primary']],
+            OUTCOME_UNKNOWN: [['reconcile', ask, 'primary']],
           };
           const chosen = (ACTIONS[t.state] ?? []).find(([a]) => a === asking);
           return (
@@ -208,13 +241,14 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
                   <span>{t.reference}</span>
                 </div>
                 <div className="row">
-                  <Badge state={t.state} />
+                  <Badge state={stateOf(t)} />
                   <Simulated mode={t.providerMode} />
                 </div>
               </div>
               {t.state === 'OUTCOME_UNKNOWN' && (
                 <p className="strip bad">The provider did not confirm this payment. It may or may not have gone through, so do not pay it again. Ask the provider first.</p>
               )}
+              {t.state === 'FAILED' && t.outcomeNote && <p className="strip bad">{t.outcomeNote}</p>}
               {note && (
                 <p className="notice" role="status">
                   {note}
@@ -224,9 +258,11 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
                 <Form key={asking} label={chosen[1]} tone={chosen[2]} submit={act(asking)}>
                   {asking === 'execute' ? (
                     <p>
-                      {t.kind === 'external_payment'
-                        ? `Send ${t.amount.amount} ${t.amount.currency} to ${t.beneficiary}? This cannot be undone.`
-                        : `Move ${t.amount.amount} ${t.amount.currency} from ${t.source} to ${t.destination}?`}
+                      {bitcoin
+                        ? `Prepare ${t.amount.amount} ${t.amount.currency} for ${t.beneficiary}? SOLVEN reads your wallet's coins and builds the payment, which can take a minute. Nothing is sent until you sign it in your own wallet.`
+                        : t.kind === 'external_payment'
+                          ? `Send ${t.amount.amount} ${t.amount.currency} to ${t.beneficiary}? This cannot be undone.`
+                          : `Move ${t.amount.amount} ${t.amount.currency} from ${t.source} to ${t.destination}?`}
                     </p>
                   ) : ['reconcile', 'reevaluate'].includes(asking) ? (
                     <p className="muted">This only asks for information. Nothing is sent again.</p>
@@ -257,6 +293,7 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
                   ))}
                 </div>
               )}
+              {t.bitcoin && <BitcoinSteps t={t} b={t.bitcoin} reload={detail.reload} />}
               {mine && (t.state === 'AWAITING_APPROVAL' || t.state === 'UNDER_REVIEW') && <p className="muted small">You proposed this, so someone else has to decide on it.</p>}
               <div className="cols">
                 <dl>
@@ -266,6 +303,20 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
                   <dd>{t.beneficiary ?? t.destination}</dd>
                   <dt>Recorded against</dt>
                   <dd>{t.destination}</dd>
+                  {t.feeLimit && (
+                    <>
+                      <dt>Network fee</dt>
+                      <dd>
+                        {t.feePaid ? (
+                          <Amount value={t.feePaid} />
+                        ) : (
+                          <>
+                            up to <Amount value={t.feeLimit} />
+                          </>
+                        )}
+                      </dd>
+                    </>
+                  )}
                   <dt>Proposed by</dt>
                   <dd>{t.initiatedBy.name}</dd>
                   <dt>Approvals</dt>
@@ -284,11 +335,11 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
                       <dd>{t.reviewedBy}</dd>
                     </>
                   )}
-                  <dt>Sent through</dt>
+                  <dt>Connection</dt>
                   <dd>{t.provider === 'ledger' ? 'SOLVEN ledger only' : t.provider}</dd>
-                  {t.providerReference && (
+                  {t.providerReference && t.providerReference !== t.bitcoin?.txid && (
                     <>
-                      <dt>Provider reference</dt>
+                      <dt>{bitcoin ? 'Paid in transaction' : 'Provider reference'}</dt>
                       <dd className="mono">{t.providerReference}</dd>
                     </>
                   )}

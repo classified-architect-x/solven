@@ -143,7 +143,7 @@ export async function supplyRoutes(app: App, { supply }: Services): Promise<void
         tags,
         summary: 'Propose paying a matched invoice',
         params: Params,
-        body: z.strictObject({ sourceAccountId: z.uuid(), destinationAccountId: z.uuid() }),
+        body: z.strictObject({ sourceAccountId: z.uuid(), destinationAccountId: z.uuid(), feeLimit: Amount.optional() }),
         response: { 201: z.object({ transactionId: z.uuid(), state: State }), ...errors },
       },
     },

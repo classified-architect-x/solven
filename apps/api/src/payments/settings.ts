@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getCurrency, money, parseMoney, toDTO } from '@solven/core';
 import { audit, type RequestMeta } from '../audit.js';
 import type { Session } from '../auth/service.js';
+import { networkForCurrency, parseAddress } from '../bitcoin/network.js';
 import { violatedConstraint } from '../db.js';
 import { AppError, notFound } from '../errors.js';
 import { type AccessDeps, inOrganisation } from '../organisations/access.js';
@@ -109,14 +110,14 @@ export class PaymentSettings {
   }
 
   async addBeneficiary(session: Session, orgId: string, b: { name: string; country: string; currency: string; accountNumber: string }, meta: RequestMeta): Promise<{ id: string }> {
-    getCurrency(b.currency);
+    const accountNumber = checkedAccount(b.currency, b.accountNumber);
     const id = randomUUID();
-    const envelope = seal(this.#keyring, b.accountNumber, secretContext.beneficiary(orgId, id));
+    const envelope = seal(this.#keyring, accountNumber, secretContext.beneficiary(orgId, id));
     try {
       return await inOrganisation(this.#deps, session, orgId, 'beneficiaries:manage', async (tx) => {
         await tx.query(
           'insert into beneficiaries (id, org_id, name, country, currency, details_envelope, key_id, account_hint, created_by) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
-          [id, orgId, b.name.trim(), b.country, b.currency, envelope, envelopeKeyId(envelope), hint(b.accountNumber), session.userId],
+          [id, orgId, b.name.trim(), b.country, b.currency, envelope, envelopeKeyId(envelope), hint(accountNumber), session.userId],
         );
         await audit(tx, meta, {
           orgId,
@@ -124,7 +125,7 @@ export class PaymentSettings {
           action: 'beneficiary.added',
           targetType: 'beneficiary',
           targetId: id,
-          detail: { name: b.name.trim(), country: b.country, currency: b.currency, account: hint(b.accountNumber) },
+          detail: { name: b.name.trim(), country: b.country, currency: b.currency, account: hint(accountNumber) },
         });
         return { id };
       });
@@ -135,8 +136,11 @@ export class PaymentSettings {
   }
 
   /** Changed bank details are a classic sign of invoice fraud, so this raises the risk score for 72 hours. */
-  async changeAccount(session: Session, orgId: string, id: string, accountNumber: string, meta: RequestMeta): Promise<void> {
+  async changeAccount(session: Session, orgId: string, id: string, newAccount: string, meta: RequestMeta): Promise<void> {
     await inOrganisation(this.#deps, session, orgId, 'beneficiaries:manage', async (tx) => {
+      const found = await tx.query<{ currency: string }>('select currency from beneficiaries where org_id = $1 and id = $2', [orgId, id]);
+      if (!found.rows[0]) throw notFound('Recipient');
+      const accountNumber = checkedAccount(found.rows[0].currency, newAccount);
       const envelope = seal(this.#keyring, accountNumber, secretContext.beneficiary(orgId, id));
       const { rowCount } = await tx.query(
         'update beneficiaries set details_envelope = $3, key_id = $4, account_hint = $5, details_changed_at = now() where org_id = $1 and id = $2',
@@ -170,3 +174,12 @@ export class PaymentSettings {
 }
 
 const hint = (accountNumber: string) => `…${accountNumber.slice(-4)}`;
+
+/** Bitcoin recipients need a real address on the right network; others a plain account number. */
+function checkedAccount(currency: string, text: string): string {
+  getCurrency(currency);
+  const network = networkForCurrency(currency);
+  if (network) return parseAddress(network, text).address;
+  if (!/^[A-Z0-9]{6,34}$/.test(text)) throw new AppError(422, 'INVALID_ACCOUNT_NUMBER', 'Use 6 to 34 capital letters and digits, with no spaces.');
+  return text;
+}

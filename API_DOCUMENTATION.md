@@ -24,7 +24,7 @@ Errors always have this shape. Rely on `code`, not on the message:
 | 404 | `NOT_FOUND`, `INVITATION_NOT_VALID` |
 | 409 | `LAST_OWNER`, `ALREADY_FROZEN`, `EMAIL_IN_USE` and similar conflicts |
 | 429 | `RATE_LIMITED`, `TOO_MANY_ATTEMPTS` |
-| 503 | `READ_ONLY_MODE`, `SERVICE_BUSY`, `SERVICE_UNAVAILABLE` |
+| 503 | `READ_ONLY_MODE`, `SERVICE_BUSY`, `SERVICE_UNAVAILABLE`, `BITCOIN_UNAVAILABLE` |
 
 After `SERVICE_BUSY`, the change was not made and you can try again. After `SERVICE_UNAVAILABLE`, the outcome is unknown, so check the current state first.
 
@@ -43,6 +43,8 @@ After `SERVICE_BUSY`, the change was not made and you can try again. After `SERV
 | `POST /v1/auth/mfa/verify` | Finish signing in, or confirm a sensitive action | password accepted |
 | `GET`, `POST /v1/organisations` | List or create | signed in |
 | `POST /v1/invitations/accept` | Join an organisation | signed in |
+| `GET /v1/payment-connections`, `GET /v1/bitcoin/networks` | What SOLVEN is connected to | signed in |
+| `GET /v1/bitcoin/networks/{network}/status`, `…/transactions/{txid}` | Read a Bitcoin network | signed in |
 
 The rest are under `/v1/organisations/{orgId}`. † needs a code entered in the last 10 minutes.
 
@@ -69,6 +71,11 @@ The rest are under `/v1/organisations/{orgId}`. † needs a code entered in the 
 | `POST /transactions/{id}/execute` | Carry out | `transactions:execute` † |
 | `POST /transactions/{id}/reconcile` | Ask the provider; never resends | `transactions:reconcile` † |
 | `POST /transactions/{id}/cancel`, `/reevaluate` | Cancel, check again | `transactions:cancel`, `transactions:propose` |
+| `POST /transactions/{id}/bitcoin/unsigned` | Download the payment to sign in your wallet | `transactions:execute` † |
+| `POST /transactions/{id}/bitcoin/signed` | Check a signed payment and send it | `transactions:execute` † |
+| `POST /transactions/{id}/bitcoin/withdraw` | End a prepared payment that nobody received | `transactions:execute` and `transactions:reconcile` † |
+| `GET /bitcoin/wallets`, `POST …/{id}/refresh`, `GET …/{id}/receive` | Balances, read again, next address | `ledger:read` |
+| `POST /bitcoin/wallets`, `POST …/{id}/archive` | Link, unlink | `wallets:manage` † |
 | `GET /supply` | Orders and invoices | `supply:read` |
 | `POST /supply/orders`, `…/{id}/deliveries`, `…/{id}/invoices`, `/supply/invoices/{id}/match`, `/cancel` | Run purchasing | `supply:manage` |
 | `POST /supply/orders/{id}/decision` | Approve or cancel an order | `supply:approve` † |

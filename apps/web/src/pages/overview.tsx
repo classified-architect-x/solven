@@ -1,11 +1,12 @@
 import type { Transaction } from '../api';
-import { Amount, Badge, Loaded, Page, Panel, Tag, useApp, useLoad, when } from '../ui';
+import { Amount, Badge, Loaded, Page, Panel, stateOf, Tag, useApp, useLoad, when } from '../ui';
 
 type Counts = Record<
   | 'awaitingApproval'
   | 'underReview'
   | 'readyToExecute'
   | 'unresolved'
+  | 'inWallet'
   | 'onHold'
   | 'settled'
   | 'activeFreezes'
@@ -45,6 +46,7 @@ export function Overview() {
                 ['Awaiting approval', d.awaitingApproval, 'transactions', 'attention'],
                 ['Need review', d.underReview, 'transactions', 'attention'],
                 ['Approved, not sent', d.readyToExecute, 'transactions', ''],
+                ['Waiting for your wallet', d.inWallet, 'transactions', 'attention'],
                 ['Outcome unknown', d.unresolved, 'transactions', 'alarm'],
                 ['Disputed invoices', d.disputedInvoices, 'supply', 'attention'],
                 ['Overdue invoices', d.overdueInvoices, 'supply', 'alarm'],
@@ -91,7 +93,7 @@ export function Overview() {
                     <td>{t.reference}</td>
                     <td>{t.beneficiary ?? t.destination}</td>
                     <td>
-                      <Badge state={t.state} />
+                      <Badge state={stateOf(t)} />
                     </td>
                     <td className="num">
                       <Amount value={t.amount} />
@@ -108,12 +110,18 @@ export function Overview() {
   );
 }
 
+const MODES: Record<string, React.ReactNode> = {
+  simulated: <Tag tone="warn">Simulated: no real money moves</Tag>,
+  sandbox: <Tag tone="warn">Test coins: no value</Tag>,
+  live: <Tag tone="info">View only: payments are switched off</Tag>,
+};
+
 export function Connections() {
-  const connection = useLoad<{ id: string; name: string; mode: string }>('/v1/payment-connection');
+  const connections = useLoad<{ connections: { id: string; name: string; mode: string }[] }>('/v1/payment-connections');
   const planned: [string, string][] = [
-    ['Bitcoin', 'Planned next. You sign in your own wallet; SOLVEN never holds your keys.'],
+    ['Paying with real bitcoin', 'Built and switched off. It needs independent checks first; see PRODUCTION_READINESS.md.'],
     ['Banks and payment companies', 'Needs an account with a provider that offers an API.'],
-    ['Other crypto wallets', 'Planned after Bitcoin, one network at a time.'],
+    ['Other crypto wallets', 'Planned after banks, one network at a time.'],
     ['Stocks and investments', 'Needs a brokerage account with API access.'],
     ['Loans', 'Needs a lender that offers an API.'],
     ['Market prices', 'Needs a data source whose terms allow it.'],
@@ -121,14 +129,16 @@ export function Connections() {
   return (
     <Page title="Connections">
       <Panel title="In use" flush>
-        <Loaded from={connection}>
-          {(c) => (
+        <Loaded from={connections}>
+          {(d) => (
             <table>
               <tbody>
-                <tr>
-                  <td>{c.name}</td>
-                  <td>{c.mode === 'simulated' ? <Tag tone="warn">Simulated: no real money moves</Tag> : <Tag tone="info">{c.mode}</Tag>}</td>
-                </tr>
+                {d.connections.map((c) => (
+                  <tr key={c.id}>
+                    <td>{c.name}</td>
+                    <td>{MODES[c.mode] ?? c.mode}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           )}

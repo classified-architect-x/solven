@@ -86,6 +86,9 @@ TEST_ADMIN_DATABASE_URL=postgres://postgres:$su_pw@127.0.0.1:$PORT/postgres
 SOLVEN_KEYRING_FILE=$DATA/keyring.json
 ALLOW_REGISTRATION=true
 TRUST_PROXY=false
+# Public services, asked only when someone opens the Bitcoin page. See BITCOIN.md.
+BITCOIN_SIGNET_SOURCES=https://blockstream.info/signet/api,https://mempool.space/signet/api
+BITCOIN_MAINNET_SOURCES=https://blockstream.info/api,https://mempool.space/api
 LOG_LEVEL=info
 ENV
   touch "$READY"

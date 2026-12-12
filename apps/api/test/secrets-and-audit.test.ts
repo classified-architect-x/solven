@@ -1,7 +1,7 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { Operator } from '../src/operator.js';
-import { Keyring, open, secretContext } from '../src/security/envelope.js';
+import { Keyring, open, seal, secretContext } from '../src/security/envelope.js';
 import { PASSWORD, type Person, World } from './support/harness.js';
 
 const SECRET = 'made-up value that must never appear 9876';
@@ -65,17 +65,28 @@ describe('stored credentials', () => {
     // Other test files use keys of their own, so leave only what this one stored.
     await w.admin.query('delete from user_totp where user_id <> $1', [owner.id]);
     await w.admin.query('delete from encrypted_credentials where org_id <> $1', [org]);
-    const leaveOthersAt = (key: string) => w.admin.query('update beneficiaries set key_id = $2 where org_id <> $1', [org, key]);
+    const leaveOthersAt = async (key: string) => {
+      for (const table of ['beneficiaries', 'bitcoin_wallets']) await w.admin.query(`update ${table} set key_id = $2 where org_id <> $1`, [org, key]);
+    };
     await leaveOthersAt('test-2');
     const added = await owner.post(`${url}/recipients`, { name: 'Key change', country: 'ZA', currency: 'ZAR', accountNumber: '62009998888' });
     expect(added.status).toBe(201);
     const accountEnvelope = async () => (await w.admin.query('select details_envelope from beneficiaries where id = $1', [added.body.id])).rows[0].details_envelope;
+    const walletId = randomUUID();
+    const account = async (code: string, type: string) => (await owner.post(`${url}/accounts`, { code, name: code, type, currency: 'TBTC' })).body.id;
+    await w.admin.query(
+      `insert into bitcoin_wallets (id, org_id, name, network, currency, ledger_account_id, fee_account_id, descriptor_envelope, key_id, descriptor_hash, created_by)
+       values ($1, $2, 'w', 'signet', 'TBTC', $3, $4, $5, 'test-1', repeat('0', 64), $6)`,
+      [walletId, org, await account('COINS', 'ASSET'), await account('FEES', 'EXPENSE'), seal(w.keyring, 'a descriptor', secretContext.bitcoinWallet(org, walletId)), owner.id],
+    );
     const op = await Operator.connect(inject('ownerUrl'), 'test-rewrap');
     expect(await op.rewrapSecrets(ring('test-2'))).toBeGreaterThan(1);
     expect(await op.rewrapSecrets(ring('test-2'))).toBe(0);
     const onlyNew = new Keyring('test-2', new Map([['test-2', fresh]]));
     expect(open(onlyNew, (await row(id)).envelope, secretContext.credential(org, id))).toBe(SECRET);
     expect(open(onlyNew, await accountEnvelope(), secretContext.beneficiary(org, added.body.id))).toBe('62009998888');
+    const { descriptor_envelope } = (await w.admin.query('select descriptor_envelope from bitcoin_wallets where id = $1', [walletId])).rows[0];
+    expect(open(onlyNew, descriptor_envelope, secretContext.bitcoinWallet(org, walletId))).toBe('a descriptor');
     await leaveOthersAt('test-1');
     await op.rewrapSecrets(ring('test-1')); // the running app only has the first key
     await op.close();

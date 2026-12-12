@@ -1,8 +1,9 @@
 import { money, type PolicyResult, type RiskAssessment, type TransactionKind, type TransactionState, toDTO } from '@solven/core';
+import { bitcoinPaymentView } from '../bitcoin/views.js';
 import type { Tx } from '../db.js';
 import { notFound } from '../errors.js';
 
-const SELECT = `select t.id, t.kind, t.state, t.amount::text, t.currency, t.reference, t.provider, t.provider_mode, t.required_approvals, t.provider_reference, t.outcome_note,
+const SELECT = `select t.id, t.kind, t.state, t.amount::text, t.currency, t.reference, t.provider, t.provider_mode, t.required_approvals, t.provider_reference, t.outcome_note, t.fee_limit::text, t.fee_paid::text,
     t.created_at, t.executed_at, t.finished_at, t.initiated_by, u.display_name as initiated_by_name, r.display_name as reviewed_by_name,
     s.name as source_name, d.name as destination_name, b.name as beneficiary_name, b.account_hint,
     (select count(*)::int from transaction_approvals a where a.transaction_id = t.id) as approvals,
@@ -23,6 +24,8 @@ interface ViewRow {
   required_approvals: number;
   provider_reference: string | null;
   outcome_note: string | null;
+  fee_limit: string;
+  fee_paid: string | null;
   created_at: Date;
   executed_at: Date | null;
   finished_at: Date | null;
@@ -45,6 +48,8 @@ function view(r: ViewRow) {
     kind: r.kind,
     state: r.state,
     amount: toDTO(money(BigInt(r.amount), r.currency)),
+    feeLimit: r.fee_limit === '0' ? null : toDTO(money(BigInt(r.fee_limit), r.currency)),
+    feePaid: r.fee_paid === null ? null : toDTO(money(BigInt(r.fee_paid), r.currency)),
     reference: r.reference,
     provider: r.provider,
     providerMode: r.provider_mode,
@@ -91,8 +96,10 @@ export async function transactionDetail(tx: Tx, orgId: string, id: string) {
     [id],
   );
   const e = evaluations.rows[0];
+  const bitcoin = rows[0].provider.startsWith('bitcoin-') ? await bitcoinPaymentView(tx, id, rows[0].currency) : null;
   return {
     ...view(rows[0]),
+    bitcoin,
     history: history.rows.map((h) => ({ seq: h.seq, from: h.from_state, to: h.to_state, reason: h.reason, actor: h.actor, at: h.occurred_at.toISOString() })),
     approvals: approvals.rows.map((a) => ({ name: a.name, note: a.note, at: a.approved_at.toISOString() })),
     evaluation: e

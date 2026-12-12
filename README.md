@@ -2,20 +2,22 @@
 
 Open-source financial infrastructure: a bridge between the accounts, wallets and supply chains people already have. SOLVEN never holds money. AI may analyse and propose, but only fixed rules and people can authorise.
 
-> **Early development.** SOLVEN cannot move real money: it has no live bank, payment, trading or blockchain connection. It has had no independent security review. Do not store real financial data in it.
+> **Early development.** SOLVEN cannot move real money. It can show a real Bitcoin wallet, but payments work only in a simulator and with Bitcoin test coins, which are worth nothing. It has had no independent security review. Do not store real financial data in it.
 
 ## What works today
 
 | Area | State |
 |---|---|
 | Double-entry ledger in 16 currencies, including Bitcoin | Working and tested |
-| Payments and transfers: rules, limits, separate approvers, reconciliation | Working and tested, **against a simulator only** |
+| Payments and transfers: rules, limits, separate approvers, reconciliation | Working and tested, with a simulator |
+| Bitcoin: view wallets and the network | Working and tested, for real Bitcoin and the test network |
+| Bitcoin: pay by signing in your own wallet | Working and tested, **test coins only** |
 | Supply chain: purchase orders, deliveries, three-way invoice matching | Working and tested |
 | Accounts, sessions, two-step verification | Working and tested |
 | Organisations, roles, invitations, tenant isolation | Working and tested |
 | Audit trail, emergency controls, encrypted credentials | Working and tested |
 | AI providers and agents | Not started |
-| Bank, Bitcoin and market data connections | Not started |
+| Bank, stock, loan and market data connections | Not started |
 | Web interface | Working, for everything above |
 
 [SOLVEN_BUILD_STATUS.md](SOLVEN_BUILD_STATUS.md) has the detail, including known problems. [ROADMAP.md](ROADMAP.md) has the order of work.
@@ -47,7 +49,7 @@ scripts         local database, database roles, backup drill
 ## Documentation
 
 - **Build and contribute:** [DEVELOPMENT.md](DEVELOPMENT.md), [CONTRIBUTING.md](CONTRIBUTING.md), [ARCHITECTURE.md](ARCHITECTURE.md), [DATA_MODEL.md](DATA_MODEL.md), [API_DOCUMENTATION.md](API_DOCUMENTATION.md)
-- **Run:** [DEPLOYMENT.md](DEPLOYMENT.md), [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md), [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md), [PRIVACY.md](PRIVACY.md)
+- **Run:** [DEPLOYMENT.md](DEPLOYMENT.md), [BITCOIN.md](BITCOIN.md), [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md), [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md), [PRIVACY.md](PRIVACY.md)
 - **Security:** [SECURITY.md](SECURITY.md), [SECURITY_ARCHITECTURE.md](SECURITY_ARCHITECTURE.md), [THREAT_MODEL.md](THREAT_MODEL.md)
 
 ## Licence

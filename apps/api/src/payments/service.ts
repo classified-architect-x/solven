@@ -18,10 +18,11 @@ import type { Session } from '../auth/service.js';
 import { type Tx, violatedConstraint } from '../db.js';
 import { AppError, notFound } from '../errors.js';
 import { insertEntry, ledgerRefusal, lockAccounts } from '../ledger.js';
-import { type AccessDeps, inOrganisation, type Member } from '../organisations/access.js';
+import { type AccessDeps, attributed, inOrganisation, type Member } from '../organisations/access.js';
 import { type Keyring, open, secretContext } from '../security/envelope.js';
+import type { PaymentConnections } from './connections.js';
 import { evaluate, failedChecks, type TransactionRow } from './evaluation.js';
-import { assertMayExecute, type LookupResult, type PaymentInstruction, type PaymentProvider } from './provider.js';
+import { assertMayExecute, type LookupResult, type PaymentInstruction, type PaymentProvider, type SubmitResult } from './provider.js';
 import { listTransactions, transactionDetail } from './views.js';
 
 const PROVIDER_TIMEOUT_MS = 15_000;
@@ -36,40 +37,44 @@ export interface Proposal {
   readonly amount: string;
   readonly currency: string;
   readonly reference: string;
+  /** The most that may be paid in network fees. Needed for Bitcoin, refused elsewhere. */
+  readonly feeLimit?: string | undefined;
 }
 
 type Outcome = LookupResult | { readonly status: 'unknown'; readonly reason: string };
 type Result = { state: TransactionState };
 type Stamp = 'reviewed_at' | 'authorised_at' | 'executed_at' | 'finished_at';
-type Extra = Partial<Record<'required_approvals' | 'reviewed_by' | 'provider_reference' | 'outcome_note', string | number>> & { stamp?: Stamp };
+type Extra = Partial<Record<'required_approvals' | 'reviewed_by' | 'provider_reference' | 'outcome_note' | 'fee_paid', string | number>> & { stamp?: Stamp };
 
 const COLUMNS = `id, kind, source_account_id, destination_account_id, beneficiary_id, amount::text, currency, reference, provider, provider_mode, request_fingerprint,
-  initiated_by, state, required_approvals, reviewed_by, executed_at, provider_reference`;
+  fee_limit::text, fee_account_id, beneficiary_version, initiated_by, state, required_approvals, reviewed_by, executed_at, provider_reference`;
 const wrongState = (message: string) => new AppError(409, 'WRONG_STATE', message);
 const actorOf = (m: Member) => ({ kind: 'user' as const, id: m.userId, permissions: m.permissions });
 
 export class PaymentService {
   readonly #deps: AccessDeps;
   readonly #keyring: Keyring;
-  readonly #provider: PaymentProvider;
+  readonly #connections: PaymentConnections;
   readonly #log: ErrorLog;
 
-  constructor(deps: AccessDeps, keyring: Keyring, provider: PaymentProvider, log: ErrorLog) {
+  constructor(deps: AccessDeps, keyring: Keyring, connections: PaymentConnections, log: ErrorLog) {
     this.#deps = deps;
     this.#keyring = keyring;
-    this.#provider = provider;
+    this.#connections = connections;
     this.#log = log;
   }
 
-  get provider() {
-    return { id: this.#provider.id, name: this.#provider.name, mode: this.#provider.mode };
+  get connections() {
+    return this.#connections.all().map(({ id, name, mode }) => ({ id, name, mode }));
   }
 
   /** Record what someone wants to happen and let the policy engine decide the next step. Moves nothing. */
   async propose(session: Session, orgId: string, p: Proposal, idempotencyKey: string, meta: RequestMeta): Promise<{ id: string; state: TransactionState; repeated: boolean }> {
     const amount = parseMoney(p.amount, p.currency);
     const reference = p.reference.trim();
-    const print = fingerprint({ ...p, amount: amount.amount, reference, beneficiaryId: p.beneficiaryId ?? null });
+    const { feeLimit: feeText, ...rest } = p;
+    const feeLimit = feeText === undefined ? 0n : parseMoney(feeText, p.currency).amount;
+    const print = fingerprint({ ...rest, amount: amount.amount, reference, beneficiaryId: p.beneficiaryId ?? null, ...(feeText === undefined ? {} : { feeLimit }) });
     const attempt = () =>
       inOrganisation(this.#deps, session, orgId, 'transactions:propose', async (tx) => {
         const before = await tx.query<TransactionRow>(`select ${COLUMNS} from transactions where org_id = $1 and idempotency_key = $2`, [orgId, idempotencyKey]);
@@ -78,12 +83,17 @@ export class PaymentService {
           if (same.request_fingerprint !== print) throw new AppError(409, 'IDEMPOTENCY_KEY_REUSED', 'This idempotency key was already used for a different request.');
           return { id: same.id, state: same.state, repeated: true };
         }
-        await this.#checkParties(tx, orgId, p, amount);
+        const beneficiaryVersion = await this.#checkParties(tx, orgId, p, amount);
         const external = p.kind === 'external_payment';
-        const via = external ? [this.#provider.id, this.#provider.mode] : ['ledger', 'internal'];
+        const route = external ? await this.#connections.route(tx, orgId, p.sourceAccountId, p.currency) : null;
+        if (route) assertMayExecute(route.provider);
+        if (feeLimit > 0n && !route?.feeAccountId) throw new AppError(422, 'UNEXPECTED_FEE_LIMIT', 'This kind of payment has no network fee.');
+        if (feeLimit <= 0n && route?.feeAccountId) throw new AppError(422, 'FEE_LIMIT_NEEDED', 'Say how much may be paid in network fees, for example 0.00002.');
+        const via = route ? [route.provider.id, route.provider.mode] : ['ledger', 'internal'];
         const { rows } = await tx.query<TransactionRow>(
-          `insert into transactions (org_id, kind, source_account_id, destination_account_id, beneficiary_id, amount, currency, reference, provider, provider_mode, idempotency_key, request_fingerprint, initiated_by)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning ${COLUMNS}`,
+          `insert into transactions (org_id, kind, source_account_id, destination_account_id, beneficiary_id, amount, currency, reference, provider, provider_mode, idempotency_key, request_fingerprint, initiated_by,
+             fee_limit, fee_account_id, beneficiary_version)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) returning ${COLUMNS}`,
           [
             orgId,
             p.kind,
@@ -97,6 +107,9 @@ export class PaymentService {
             idempotencyKey,
             print,
             session.userId,
+            feeLimit.toString(),
+            route?.feeAccountId ?? null,
+            beneficiaryVersion,
           ],
         );
         const t = rows[0] as TransactionRow;
@@ -132,6 +145,7 @@ export class PaymentService {
         existingApproverIds: rows.map((r) => r.user_id),
       });
       if (!verdict.allowed) throw new AppError(409, 'APPROVAL_REFUSED', verdict.reason);
+      await this.#sameRecipientDetails(tx, t);
       await tx.query('insert into transaction_approvals (org_id, transaction_id, user_id, note) values ($1, $2, $3, $4)', [orgId, id, session.userId, note?.trim() || null]);
       const count = rows.length + 1;
       await audit(tx, meta, {
@@ -193,6 +207,7 @@ export class PaymentService {
    * balances, limits, freezes and people's roles may have changed since approval.
    */
   async execute(session: Session, orgId: string, id: string, meta: RequestMeta): Promise<Result> {
+    const ready = await this.#prepare(session, orgId, id);
     const step = await this.#start(session, orgId, id, meta);
     // Returned rather than thrown, so that the refusing evaluation stays on record.
     if ('refused' in step) throw new AppError(409, 'POLICY_REFUSED', step.refused);
@@ -200,11 +215,12 @@ export class PaymentService {
 
     // "Executing" is already committed. If SOLVEN stops here, the payment is found
     // again as unfinished and looked up with the provider. It is never sent again.
+    const { provider, send } = step;
     let outcome: Outcome;
     try {
-      outcome = await withTimeout((signal) => this.#provider.submit(step.send, signal));
+      outcome = await withTimeout((signal) => (ready ? ready(signal) : provider.submit(send, signal)), provider.timeoutMs);
     } catch (err) {
-      this.#log.error({ transactionId: id, provider: this.#provider.id, reason: (err as Error).message }, 'payment outcome is unknown');
+      this.#log.error({ transactionId: id, provider: provider.id, reason: (err as Error).message }, 'payment outcome is unknown');
       outcome = { status: 'unknown', reason: 'The provider did not give a clear answer.' };
     }
     return { state: await this.#record(session, orgId, id, outcome, meta) };
@@ -218,28 +234,51 @@ export class PaymentService {
         throw wrongState('Only a payment that was sent and has no final outcome can be reconciled.');
       return row;
     });
-    if (t.provider !== this.#provider.id) throw new AppError(409, 'PROVIDER_CHANGED', 'The connection that sent this payment is no longer configured.');
+    const provider = this.#connections.find(t.provider);
+    if (!provider) throw new AppError(409, 'PROVIDER_CHANGED', 'The connection that sent this payment is no longer configured.');
     let answer: LookupResult;
     try {
-      answer = await withTimeout((signal) => this.#provider.lookup(t.id, orgId, signal));
+      answer = await withTimeout((signal) => provider.lookup(t.id, orgId, signal), provider.timeoutMs);
     } catch (err) {
       this.#log.error({ transactionId: id, provider: t.provider, reason: (err as Error).message }, 'payment look-up failed');
       throw new AppError(503, 'PROVIDER_UNAVAILABLE', 'The provider could not be reached. The outcome is still unknown, so do not pay this again.');
     }
     if (answer.status === 'not_found') {
       const age = Date.now() - (t.executed_at?.getTime() ?? Date.now());
-      if (age < this.#provider.absenceIsFinalAfterMs || (t.state === 'EXECUTING' && age < STUCK_AFTER_MS)) {
+      if (age < provider.absenceIsFinalAfterMs || (t.state === 'EXECUTING' && age < STUCK_AFTER_MS)) {
         return { state: t.state, answer: 'The provider has no record of it yet. It is too soon to be sure, so nothing was changed.' };
       }
       const state = await this.#record(session, orgId, id, { status: 'failed', reason: 'The provider confirmed it never received this payment.' }, meta);
       return { state, answer: 'The provider never received it. No money moved.' };
     }
     const meaning = {
-      settled: 'The provider confirmed the payment.',
+      settled: 'Confirmed. The payment is now in the ledger.',
       failed: 'The provider confirmed that no money moved.',
       accepted: 'The provider has accepted it but not finished yet.',
     };
-    return { state: await this.#record(session, orgId, id, answer, meta), answer: meaning[answer.status] };
+    return { state: await this.#record(session, orgId, id, answer, meta), answer: answer.status === 'accepted' && answer.note ? answer.note : meaning[answer.status] };
+  }
+
+  /**
+   * Run one more step of a payment that is under way, but only if every rule
+   * would still allow the payment now. For connections where money leaves in
+   * several steps, such as signing in the owner's own wallet.
+   */
+  async whileAllowed<T>(session: Session, orgId: string, id: string, step: (tx: Tx) => Promise<T>): Promise<T> {
+    const result = await inOrganisation(this.#deps, session, orgId, 'transactions:execute', async (tx) => {
+      const t = await this.#lock(tx, orgId, id);
+      if (t.state !== 'EXECUTING' && t.state !== 'OUTCOME_UNKNOWN') throw wrongState('This payment is not waiting to be sent.');
+      const provider = this.#connections.find(t.provider);
+      if (!provider) throw new AppError(409, 'PROVIDER_CHANGED', 'The connection for this payment is no longer configured.');
+      assertMayExecute(provider);
+      await this.#instruction(tx, orgId, t); // the recipient must still be active and unchanged
+      const approvals = await tx.query('select 1 from transaction_approvals where transaction_id = $1', [id]);
+      const verdict = await evaluate(tx, orgId, t, 'execution', approvals.rowCount ?? 0);
+      return verdict.decision === 'APPROVED_BY_POLICY' ? { value: await step(tx) } : { refused: failedChecks(verdict) };
+    });
+    // Returned rather than thrown, so that the refusing evaluation stays on record.
+    if ('refused' in result) throw new AppError(409, 'POLICY_REFUSED', result.refused);
+    return result.value;
   }
 
   list(session: Session, orgId: string, page: { state?: TransactionState | undefined; limit: number }) {
@@ -252,18 +291,47 @@ export class PaymentService {
 
   // -- internals ---------------------------------------------------------------
 
-  async #start(session: Session, orgId: string, id: string, meta: RequestMeta): Promise<{ refused: string } | { done: Result } | { send: PaymentInstruction }> {
+  /** Let the connection gather what it needs. Changes nothing: a refusal here leaves the payment approved. */
+  async #prepare(session: Session, orgId: string, id: string): Promise<((signal: AbortSignal) => Promise<SubmitResult>) | null> {
+    const found = await inOrganisation(this.#deps, session, orgId, 'transactions:execute', async (tx) => {
+      const t = await this.#lock(tx, orgId, id);
+      const provider = this.#connections.find(t.provider);
+      // Anything else that is wrong is refused, with its reason, by #start.
+      if (!provider?.prepare || t.state !== 'APPROVED') return null;
+      assertMayExecute(provider);
+      return { provider, instruction: await this.#instruction(tx, orgId, t) };
+    });
+    if (!found) return null;
+    const { provider, instruction } = found;
+    try {
+      return await withTimeout((signal) => (provider.prepare as NonNullable<PaymentProvider['prepare']>)(instruction, signal), provider.timeoutMs);
+    } catch (err) {
+      if (err instanceof AppError) throw attributed(err, session.userId, orgId);
+      this.#log.error({ transactionId: id, provider: provider.id, reason: (err as Error).message }, 'payment could not be prepared');
+      throw new AppError(503, 'PROVIDER_UNAVAILABLE', `${provider.name} could not be reached. Nothing was sent, and the payment is still approved. Please try again.`);
+    }
+  }
+
+  async #start(
+    session: Session,
+    orgId: string,
+    id: string,
+    meta: RequestMeta,
+  ): Promise<{ refused: string } | { done: Result } | { send: PaymentInstruction; provider: PaymentProvider }> {
     return inOrganisation(this.#deps, session, orgId, 'transactions:execute', async (tx, member) => {
       const t = await this.#lock(tx, orgId, id);
       const verdict = evaluateExecutionAuthority({ actor: actorOf(member), state: t.state });
       if (!verdict.allowed) throw new AppError(409, 'EXECUTION_REFUSED', verdict.reason);
       const external = t.kind === 'external_payment';
+      const provider = external ? this.#connections.find(t.provider) : undefined;
       if (external) {
-        if (t.provider !== this.#provider.id || t.provider_mode !== this.#provider.mode) {
+        const route = await this.#connections.route(tx, orgId, t.source_account_id, t.currency);
+        if (!provider || t.provider_mode !== provider.mode || route.provider !== provider || route.feeAccountId !== t.fee_account_id) {
           throw new AppError(409, 'PROVIDER_CHANGED', 'The payment connection has changed since this was proposed. Cancel it and propose it again.');
         }
-        assertMayExecute(this.#provider);
+        assertMayExecute(provider);
       }
+      const send = external ? await this.#instruction(tx, orgId, t) : null;
       const approvals = await tx.query('select 1 from transaction_approvals where transaction_id = $1', [id]);
       const result = await evaluate(tx, orgId, t, 'execution', approvals.rowCount ?? 0);
       if (result.decision !== 'APPROVED_BY_POLICY') return { refused: failedChecks(result) };
@@ -276,18 +344,14 @@ export class PaymentService {
         targetId: id,
         detail: { provider: t.provider, mode: t.provider_mode },
       });
-      const amount = money(BigInt(t.amount), t.currency);
-      if (external) {
-        const beneficiary = await this.#recipient(tx, orgId, t.beneficiary_id as string);
-        return { send: { idempotencyKey: t.id, orgId, amount, reference: t.reference, beneficiary } };
-      }
+      if (send && provider) return { send, provider };
       const type = (await lockAccounts(tx, orgId, [t.source_account_id])).get(t.source_account_id)?.type;
       if (!type) throw notFound('Account');
       const lines = internalTransferLines({
         type,
         sourceAccountId: t.source_account_id,
         destinationAccountId: t.destination_account_id,
-        amount: amount.amount,
+        amount: BigInt(t.amount),
         currency: t.currency,
       });
       await insertEntry(tx, { orgId, kind: 'transfer', description: t.reference, postedBy: session.userId, transactionId: id, lines });
@@ -297,40 +361,48 @@ export class PaymentService {
 
   /** Write down an outcome. The ledger changes only when the provider confirmed the money moved. */
   async #record(session: Session, orgId: string, id: string, outcome: Outcome, meta: RequestMeta): Promise<TransactionState> {
-    return this.#deps.db.transaction({ userId: session.userId, orgId }, async (tx) => {
-      const t = await this.#lock(tx, orgId, id);
-      if (t.state !== 'EXECUTING' && t.state !== 'OUTCOME_UNKNOWN') return t.state; // someone else recorded it first
-      const note = (action: string, detail: Record<string, unknown>) => audit(tx, meta, { orgId, userId: session.userId, action, targetType: 'transaction', targetId: id, detail });
-      switch (outcome.status) {
-        case 'settled': {
-          await lockAccounts(tx, orgId, [t.source_account_id, t.destination_account_id]);
-          const lines = externalPaymentLines({
-            sourceAccountId: t.source_account_id,
-            destinationAccountId: t.destination_account_id,
-            amount: BigInt(t.amount),
-            currency: t.currency,
-          });
-          await insertEntry(tx, { orgId, kind: 'payment', description: t.reference, postedBy: session.userId, transactionId: id, lines });
-          await note('transaction.settled', { providerReference: outcome.reference });
-          return (await this.#move(tx, orgId, id, 'SETTLED', session.userId, 'Confirmed by the provider', { provider_reference: outcome.reference, stamp: 'finished_at' })).state;
+    return this.#deps.db
+      .transaction({ userId: session.userId, orgId }, async (tx) => {
+        const t = await this.#lock(tx, orgId, id);
+        if (t.state !== 'EXECUTING' && t.state !== 'OUTCOME_UNKNOWN') return t.state; // someone else recorded it first
+        const note = (action: string, detail: Record<string, unknown>) =>
+          audit(tx, meta, { orgId, userId: session.userId, action, targetType: 'transaction', targetId: id, detail });
+        switch (outcome.status) {
+          case 'settled': {
+            const fee = t.fee_account_id && outcome.fee ? { accountId: t.fee_account_id, amount: outcome.fee } : undefined;
+            if (outcome.fee && !fee) throw new Error('The provider reported a fee for a payment that has none.');
+            await lockAccounts(tx, orgId, [t.source_account_id, t.destination_account_id, ...(fee ? [fee.accountId] : [])]);
+            const lines = externalPaymentLines({
+              sourceAccountId: t.source_account_id,
+              destinationAccountId: t.destination_account_id,
+              amount: BigInt(t.amount),
+              currency: t.currency,
+              ...(fee ? { fee } : {}),
+            });
+            await insertEntry(tx, { orgId, kind: 'payment', description: t.reference, postedBy: session.userId, transactionId: id, lines });
+            await note('transaction.settled', { providerReference: outcome.reference, ...(fee ? { fee: fee.amount.toString() } : {}) });
+            const extra = { provider_reference: outcome.reference, ...(fee ? { fee_paid: fee.amount.toString() } : {}), stamp: 'finished_at' as const };
+            return (await this.#move(tx, orgId, id, 'SETTLED', session.userId, 'Confirmed by the provider', extra)).state;
+          }
+          case 'failed':
+            await note('transaction.failed', { reason: outcome.reason });
+            return (await this.#move(tx, orgId, id, 'FAILED', session.userId, outcome.reason, { outcome_note: outcome.reason, stamp: 'finished_at' })).state;
+          case 'accepted':
+            await tx.query('update transactions set provider_reference = $3 where org_id = $1 and id = $2', [orgId, id, outcome.reference]);
+            return t.state;
+          default: {
+            if (t.state !== 'EXECUTING') return t.state;
+            const reason = outcome.status === 'unknown' ? outcome.reason : 'The provider has no record of it yet.';
+            await note('transaction.outcome_unknown', { reason });
+            return (await this.#move(tx, orgId, id, 'OUTCOME_UNKNOWN', session.userId, reason, { outcome_note: reason })).state;
+          }
         }
-        case 'failed':
-          await note('transaction.failed', { reason: outcome.reason });
-          return (await this.#move(tx, orgId, id, 'FAILED', session.userId, outcome.reason, { outcome_note: outcome.reason, stamp: 'finished_at' })).state;
-        case 'accepted':
-          await tx.query('update transactions set provider_reference = $3 where org_id = $1 and id = $2', [orgId, id, outcome.reference]);
-          return t.state;
-        default: {
-          if (t.state !== 'EXECUTING') return t.state;
-          const reason = outcome.status === 'unknown' ? outcome.reason : 'The provider has no record of it yet.';
-          await note('transaction.outcome_unknown', { reason });
-          return (await this.#move(tx, orgId, id, 'OUTCOME_UNKNOWN', session.userId, reason, { outcome_note: reason })).state;
-        }
-      }
-    });
+      })
+      .catch(ledgerRefusal);
   }
 
-  async #checkParties(tx: Tx, orgId: string, p: Proposal, amount: Money): Promise<void> {
+  /** Returns the version of the recipient's account details that the proposal is for. */
+  async #checkParties(tx: Tx, orgId: string, p: Proposal, amount: Money): Promise<number | null> {
     if (p.sourceAccountId === p.destinationAccountId) throw new AppError(422, 'SAME_ACCOUNT', 'Choose two different accounts.');
     const accounts = await lockAccounts(tx, orgId, [p.sourceAccountId, p.destinationAccountId]);
     for (const id of [p.sourceAccountId, p.destinationAccountId]) {
@@ -340,15 +412,50 @@ export class PaymentService {
     }
     if (p.kind === 'internal_transfer') {
       if (p.beneficiaryId) throw new AppError(422, 'UNEXPECTED_RECIPIENT', 'A transfer between your own accounts has no recipient.');
-      return;
+      return null;
     }
-    const { rows } = await tx.query<{ currency: string; status: string }>('select currency, status from beneficiaries where org_id = $1 and id = $2', [
-      orgId,
-      p.beneficiaryId ?? null,
-    ]);
+    const { rows } = await tx.query<{ currency: string; status: string; details_version: number }>(
+      'select currency, status, details_version from beneficiaries where org_id = $1 and id = $2',
+      [orgId, p.beneficiaryId ?? null],
+    );
     if (!rows[0]) throw notFound('Recipient');
     if (rows[0].status !== 'active') throw new AppError(409, 'RECIPIENT_DISABLED', 'This recipient is disabled.');
     if (rows[0].currency !== amount.currency) throw new AppError(422, 'CURRENCY_MISMATCH', `This recipient is paid in ${rows[0].currency}.`);
+    return rows[0].details_version;
+  }
+
+  /**
+   * People approve a payment to particular account details. If those have been
+   * changed since, the approval is for something else and no longer counts.
+   */
+  async #sameRecipientDetails(tx: Tx, t: TransactionRow): Promise<void> {
+    if (!t.beneficiary_id) return;
+    const { rows } = await tx.query<{ details_version: number }>('select details_version from beneficiaries where id = $1', [t.beneficiary_id]);
+    if (rows[0]?.details_version !== t.beneficiary_version) {
+      throw new AppError(
+        409,
+        'RECIPIENT_CHANGED',
+        "The recipient's account details were changed after this payment was proposed. Cancel it, check the new details, and propose it again.",
+        {
+          type: 'payments.recipient_changed',
+          severity: 'warning',
+          detail: { transactionId: t.id, beneficiaryId: t.beneficiary_id },
+        },
+      );
+    }
+  }
+
+  async #instruction(tx: Tx, orgId: string, t: TransactionRow): Promise<PaymentInstruction> {
+    await this.#sameRecipientDetails(tx, t);
+    return {
+      idempotencyKey: t.id,
+      orgId,
+      sourceAccountId: t.source_account_id,
+      amount: money(BigInt(t.amount), t.currency),
+      feeLimit: BigInt(t.fee_limit),
+      reference: t.reference,
+      beneficiary: await this.#recipient(tx, orgId, t.beneficiary_id as string),
+    };
   }
 
   async #recipient(tx: Tx, orgId: string, id: string) {
@@ -396,8 +503,8 @@ export class PaymentService {
   }
 }
 
-async function withTimeout<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const signal = AbortSignal.timeout(PROVIDER_TIMEOUT_MS);
+async function withTimeout<T>(fn: (signal: AbortSignal) => Promise<T>, limitMs = PROVIDER_TIMEOUT_MS): Promise<T> {
+  const signal = AbortSignal.timeout(limitMs);
   const expired = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Error('provider timed out')), { once: true }));
   return Promise.race([fn(signal), expired]);
 }

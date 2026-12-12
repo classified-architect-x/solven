@@ -1,6 +1,7 @@
 import { UnknownCurrencyError } from './errors.js';
 
-export type CurrencyKind = 'fiat' | 'crypto';
+/** `test` units have no value and can never be exchanged for, or mixed with, real ones. */
+export type CurrencyKind = 'fiat' | 'crypto' | 'test';
 
 export interface Currency {
   /** ISO 4217 alpha code for fiat; conventional ticker for native crypto units. */
@@ -36,6 +37,7 @@ const REGISTRY: ReadonlyMap<string, Currency> = new Map(
       ['KWD', 3, 'fiat', 'Kuwaiti Dinar'],
       ['BHD', 3, 'fiat', 'Bahraini Dinar'],
       ['BTC', 8, 'crypto', 'Bitcoin'],
+      ['TBTC', 8, 'test', 'Bitcoin test coins (no value)'],
     ] as const
   ).map(([code, exponent, kind, name]) => [code, { code, exponent, kind, name }]),
 );

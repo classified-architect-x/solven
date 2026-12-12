@@ -15,6 +15,11 @@ import {
 } from 'fastify-type-provider-zod';
 import { SecurityLog } from '../audit.js';
 import { AuthService } from '../auth/service.js';
+import { BitcoinChain } from '../bitcoin/chain.js';
+import { BITCOIN_NETWORK_IDS, BITCOIN_NETWORKS } from '../bitcoin/network.js';
+import { BitcoinProvider } from '../bitcoin/provider.js';
+import { type BitcoinChains, BitcoinService } from '../bitcoin/service.js';
+import { EsploraSource } from '../bitcoin/source.js';
 import type { Config } from '../config.js';
 import { ControlService, platformControls } from '../controls.js';
 import { CredentialService } from '../credentials.js';
@@ -22,6 +27,7 @@ import type { Database } from '../db.js';
 import { AppError, isDatabaseBusy, isDatabaseUnavailable, loggableError, unauthenticated } from '../errors.js';
 import { LedgerService } from '../ledger.js';
 import { OrganisationService } from '../organisations/service.js';
+import { PaymentConnections } from '../payments/connections.js';
 import { type PaymentProvider, SimulatedProvider } from '../payments/provider.js';
 import { PaymentService } from '../payments/service.js';
 import { PaymentSettings } from '../payments/settings.js';
@@ -29,6 +35,7 @@ import type { Keyring } from '../security/envelope.js';
 import { SupplyService } from '../supply.js';
 import { type App, cookieName, metaOf, type Services } from './context.js';
 import { accountRoutes } from './routes/account.js';
+import { bitcoinRoutes } from './routes/bitcoin.js';
 import { financeRoutes } from './routes/finance.js';
 import { healthRoutes } from './routes/health.js';
 import { organisationRoutes } from './routes/organisations.js';
@@ -40,12 +47,14 @@ export interface AppOptions {
   readonly db: Database;
   readonly keyring: Keyring;
   readonly clock?: () => Date;
-  /** Defaults to the simulator, the only payment connection that exists. */
+  /** Pays from accounts that have no wallet or bank of their own. Defaults to the simulator. */
   readonly paymentProvider?: PaymentProvider;
+  /** Defaults to the networks named in the configuration. */
+  readonly bitcoinChains?: BitcoinChains;
   /** Folder holding the built web interface. Without it, only the API is served. */
   readonly webRoot?: string;
-  /** Requests per minute from one address: overall, and on sign-in style routes. */
-  readonly rateLimits?: { readonly general: number; readonly signIn: number };
+  /** Requests per minute from one address: overall, on sign-in style routes, and on routes that ask outside services. */
+  readonly rateLimits?: { readonly general: number; readonly signIn: number; readonly outside: number };
   readonly logStream?: { write(line: string): void };
 }
 
@@ -53,7 +62,7 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 export async function buildApp(options: AppOptions): Promise<App> {
   const { config, db, keyring } = options;
-  const limits = options.rateLimits ?? { general: 300, signIn: 10 };
+  const limits = options.rateLimits ?? { general: 300, signIn: 10, outside: 20 };
 
   const app = Fastify({
     bodyLimit: 64 * 1024,
@@ -74,7 +83,10 @@ export async function buildApp(options: AppOptions): Promise<App> {
   const security = new SecurityLog(db, app.log);
   const auth = new AuthService({ db, keyring, security, ...(options.clock ? { clock: options.clock } : {}) });
   const access = { db, auth };
-  const payments = new PaymentService(access, keyring, options.paymentProvider ?? new SimulatedProvider(db), app.log);
+  const chains = options.bitcoinChains ?? connectedChains(config);
+  const bitcoinProviders = new Map([...chains].map(([id, chain]) => [id, new BitcoinProvider(chain, db, keyring)]));
+  const connections = new PaymentConnections(options.paymentProvider ?? new SimulatedProvider(db), bitcoinProviders);
+  const payments = new PaymentService(access, keyring, connections, app.log);
   const services: Services = {
     config,
     db,
@@ -86,7 +98,9 @@ export async function buildApp(options: AppOptions): Promise<App> {
     paymentSettings: new PaymentSettings(access, keyring),
     payments,
     supply: new SupplyService(access, payments),
+    bitcoin: new BitcoinService(access, keyring, chains, payments),
     signInRateLimit: limits.signIn,
+    outsideRateLimit: limits.outside,
   };
 
   requireDeclaredAccess(app);
@@ -179,11 +193,21 @@ export async function buildApp(options: AppOptions): Promise<App> {
   await app.register(async (scope) => organisationRoutes(scope as unknown as App, services), { prefix: '/v1' });
   await app.register(async (scope) => financeRoutes(scope as unknown as App, services), { prefix: '/v1' });
   await app.register(async (scope) => supplyRoutes(scope as unknown as App, services), { prefix: '/v1' });
+  await app.register(async (scope) => bitcoinRoutes(scope as unknown as App, services), { prefix: '/v1' });
   if (options.webRoot) await webRoutes(app, options.webRoot);
   app.get('/openapi.json', { config: { access: 'public' }, schema: { hide: true } }, async (_req, reply) => reply.send(app.swagger()));
 
   await app.ready();
   return app;
+}
+
+function connectedChains(config: Config): BitcoinChains {
+  const chains = new Map<(typeof BITCOIN_NETWORK_IDS)[number], BitcoinChain>();
+  for (const id of BITCOIN_NETWORK_IDS) {
+    const [first, ...rest] = config.bitcoinSources[id].map((url) => new EsploraSource(url));
+    if (first) chains.set(id, new BitcoinChain(BITCOIN_NETWORKS[id], [first, ...rest]));
+  }
+  return chains;
 }
 
 /** Deny by default: a route that does not say who may call it stops start-up. */

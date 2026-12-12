@@ -14,12 +14,18 @@ export interface PaymentInstruction {
   /** Sent to the provider so that repeating a request cannot pay twice. */
   readonly idempotencyKey: string;
   readonly orgId: string;
+  readonly sourceAccountId: string;
   readonly amount: Money;
+  /** The most that may be paid in network fees on top, in minor units of the same currency. */
+  readonly feeLimit: bigint;
   readonly reference: string;
   readonly beneficiary: { readonly name: string; readonly country: string; readonly accountNumber: string };
 }
 
-export type SubmitResult = { readonly status: 'settled' | 'accepted'; readonly reference: string } | { readonly status: 'failed'; readonly reason: string };
+export type SubmitResult =
+  | { readonly status: 'settled'; readonly reference: string /** What was actually paid in network fees. */; readonly fee?: bigint }
+  | { readonly status: 'accepted'; readonly reference: string /** What it is waiting for, in plain words. */; readonly note?: string }
+  | { readonly status: 'failed'; readonly reason: string };
 
 export type LookupResult = SubmitResult | { readonly status: 'not_found' };
 
@@ -34,6 +40,14 @@ export interface PaymentProvider {
   readonly mode: ProviderMode;
   /** How long after sending "we have no such payment" can be believed. */
   readonly absenceIsFinalAfterMs: number;
+  /** How long this connection may take to answer. Defaults to 15 seconds. */
+  readonly timeoutMs?: number;
+  /**
+   * Optional: gather everything needed and return the step that submits it. Runs
+   * before the payment is committed to, so it must have no effect anywhere. If it
+   * throws, nothing has happened and the payment simply stays approved.
+   */
+  prepare?(instruction: PaymentInstruction, signal: AbortSignal): Promise<(signal: AbortSignal) => Promise<SubmitResult>>;
   submit(instruction: PaymentInstruction, signal: AbortSignal): Promise<SubmitResult>;
   lookup(idempotencyKey: string, orgId: string, signal: AbortSignal): Promise<LookupResult>;
 }

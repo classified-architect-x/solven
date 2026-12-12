@@ -73,7 +73,7 @@ describe('HTTP defences', () => {
   });
 
   it('limits sign-in requests from one address', async () => {
-    const limited = await World.start({ rateLimits: { general: 1000, signIn: 3 } });
+    const limited = await World.start({ rateLimits: { general: 1000, signIn: 3, outside: 1000 } });
     const codes = [];
     for (let i = 0; i < 5; i++) codes.push((await limited.anonymous().post('/v1/auth/sign-in', credentials)).code);
     await limited.stop();

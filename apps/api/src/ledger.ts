@@ -34,7 +34,7 @@ export async function lockAccounts(tx: Tx, orgId: string, ids: readonly string[]
 
 export async function heldFrom(tx: Tx, accountId: string, exceptTransactionId: string | null = null): Promise<bigint> {
   const { rows } = await tx.query<{ held: string }>(
-    'select coalesce(sum(amount), 0)::text as held from transactions where source_account_id = $1 and state = any($2) and id is distinct from $3',
+    'select coalesce(sum(amount + fee_limit), 0)::text as held from transactions where source_account_id = $1 and state = any($2) and id is distinct from $3',
     [accountId, HOLDING_STATES, exceptTransactionId],
   );
   return BigInt(rows[0]?.held ?? '0');
@@ -137,7 +137,7 @@ export class LedgerService {
         frozen: boolean;
       }>(
         `select a.id, a.code, a.name, a.type, a.currency, a.status, account_balance(a.id)::text as balance,
-                (select coalesce(sum(t.amount), 0)::text from transactions t where t.source_account_id = a.id and t.state = any($2)) as held,
+                (select coalesce(sum(t.amount + t.fee_limit), 0)::text from transactions t where t.source_account_id = a.id and t.state = any($2)) as held,
                 exists (select 1 from execution_freezes f where f.org_id = a.org_id and f.scope = 'account' and f.target_id = a.id::text and f.lifted_at is null) as frozen
          from ledger_accounts a where a.org_id = $1 order by a.code limit 1000`,
         [orgId, HOLDING_STATES],

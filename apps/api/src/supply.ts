@@ -201,7 +201,7 @@ export class SupplyService {
     session: Session,
     orgId: string,
     invoiceId: string,
-    accounts: { sourceAccountId: string; destinationAccountId: string },
+    accounts: { sourceAccountId: string; destinationAccountId: string; feeLimit?: string | undefined },
     meta: RequestMeta,
   ): Promise<{ transactionId: string; state: TransactionState }> {
     const invoice = await inOrganisation(this.#deps, session, orgId, 'transactions:propose', async (tx) => {

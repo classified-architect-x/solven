@@ -53,7 +53,12 @@ const STATES: Record<string, [string, string]> = {
   EXECUTING: ['Sent, waiting for confirmation', 'info'],
   OUTCOME_UNKNOWN: ['Outcome unknown: do not resend', 'bad'],
   SETTLED: ['Settled', 'good'],
-  FAILED: ['Failed, no money moved', 'bad'],
+  FAILED: ['Failed', 'bad'],
+  BITCOIN_OPEN: ['Waiting for your wallet or the network', 'info'],
+  BITCOIN_prepared: ['Ready for you to sign', 'warn'],
+  BITCOIN_given_out: ['Waiting for your signature', 'warn'],
+  BITCOIN_sent: ['Sent, waiting for confirmations', 'info'],
+  BITCOIN_withdrawn: ['Withdrawn', ''],
   matched: ['Matches order', 'good'],
   disputed: ['Disputed', 'bad'],
   cancelled: ['Cancelled', ''],
@@ -67,6 +72,9 @@ export const Badge = ({ state }: { state: string }) => {
   const [text, tone] = STATES[state] ?? [state, ''];
   return <span className={`badge ${tone}`}>{text}</span>;
 };
+/** A Bitcoin payment that is under way waits for its owner, not for a provider. */
+export const stateOf = (t: { state: string; provider: string; bitcoin?: { status: string } | null }) =>
+  t.state === 'EXECUTING' && t.provider.startsWith('bitcoin-') ? `BITCOIN_${t.bitcoin?.status ?? 'OPEN'}` : t.state;
 export const Tag = ({ tone = '', children }: { tone?: string; children: ReactNode }) => <span className={`badge ${tone}`}>{children}</span>;
 
 export const Page = ({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) => (
@@ -188,6 +196,13 @@ export const Field = ({ label, hint, name, ...rest }: { label: string; hint?: st
     {hint && <span className="hint">{hint}</span>}
   </label>
 );
+export const Area = ({ label, hint, name, ...rest }: { label: string; hint?: string; name: string } & React.TextareaHTMLAttributes<HTMLTextAreaElement>) => (
+  <label>
+    {label}
+    <textarea className="mono" name={name} required autoComplete="off" spellCheck={false} {...rest} />
+    {hint && <span className="hint">{hint}</span>}
+  </label>
+);
 export const Select = ({ label, name, options, ...rest }: { label: string; name: string; options: [string, string][] } & React.SelectHTMLAttributes<HTMLSelectElement>) => (
   <label>
     {label}
@@ -201,6 +216,9 @@ export const Select = ({ label, name, options, ...rest }: { label: string; name:
   </label>
 );
 
-export const CURRENCIES: [string, string][] = ['ZAR', 'USD', 'EUR', 'GBP', 'BTC', 'CHF', 'CAD', 'AUD', 'CNY', 'INR', 'NGN', 'KES', 'JPY', 'KRW', 'KWD', 'BHD'].map((c) => [c, c]);
+export const CURRENCIES: [string, string][] = ['ZAR', 'USD', 'EUR', 'GBP', 'BTC', 'CHF', 'CAD', 'AUD', 'CNY', 'INR', 'NGN', 'KES', 'JPY', 'KRW', 'KWD', 'BHD']
+  .map((c): [string, string] => [c, c])
+  .concat([['TBTC', 'TBTC (Bitcoin test coins)']]);
+export const isBitcoin = (currency: string | undefined) => currency === 'BTC' || currency === 'TBTC';
 /** Plain decimal text, accepting spaces as thousands separators. */
 export const plain = (amount: string | undefined) => (amount ?? '').replace(/\s/g, '');

@@ -1,6 +1,6 @@
 # Privacy
 
-SOLVEN is software you run yourself. The project receives no data from your installation, and SOLVEN contacts no outside service today.
+SOLVEN is software you run yourself. The project receives no data from your installation. SOLVEN contacts outside services only if you connect Bitcoin, and then only the servers you name.
 
 ## What an installation stores
 
@@ -10,10 +10,15 @@ SOLVEN is software you run yourself. The project receives no data from your inst
 | Password hash, encrypted authenticator secret, recovery code hashes | To sign in | Until changed or turned off |
 | IP address and browser name for each session | So people can recognise their sessions | Not deleted automatically |
 | Recipients: name, country and encrypted account number | To pay them | Until removed by the operator |
+| Public descriptors of Bitcoin wallets, encrypted | To show balances and prepare payments. They reveal every address of the wallet | Until removed by the operator |
 | Audit events, including the email of people invited | Accountability | Permanently, by design |
 | Security events with IP address | To detect abuse | Not deleted automatically |
 
 Request logs contain IP addresses and web addresses, but never passwords, codes, cookies or keys. Tests check this.
+
+## What Bitcoin sources learn
+
+The first server you name is asked about each of your wallet's addresses, so it can tell that they belong together and see your server's IP address. All of them learn which transactions you follow. SOLVEN sends no names, descriptors or account details. To avoid this, use your own server. See [BITCOIN.md](BITCOIN.md).
 
 ## Known gaps
 

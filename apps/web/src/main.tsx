@@ -1,6 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ApiError, call, type Me, type Organisation, onStepUp } from './api';
+import { Bitcoin } from './pages/bitcoin';
 import { Ledger } from './pages/ledger';
 import { Connections, Overview } from './pages/overview';
 import { People } from './pages/people';
@@ -18,6 +19,7 @@ const PAGES: [string, string, () => React.ReactNode][] = [
   ['ledger', 'Accounts and ledger', () => <Ledger />],
   ['recipients', 'Recipients and limits', () => <Recipients />],
   ['supply', 'Supply chain', () => <Supply />],
+  ['bitcoin', 'Bitcoin', () => <Bitcoin />],
   ['security', 'Security and audit', () => <Security />],
   ['people', 'People', () => <People />],
   ['connections', 'Connections', () => <Connections />],

@@ -61,7 +61,7 @@ export function Ledger() {
         </>
       }
     >
-      <p className="muted">These balances are SOLVEN’s own records. No bank or wallet is connected, so they are not a statement from one.</p>
+      <p className="muted">These balances are SOLVEN’s own records, not a statement from a bank or wallet.</p>
       <Panel title="Accounts" flush>
         <Loaded
           from={accounts}

@@ -28,6 +28,9 @@ export interface TransactionRow {
   provider: string;
   provider_mode: string;
   request_fingerprint: string;
+  fee_limit: string;
+  fee_account_id: string | null;
+  beneficiary_version: number | null;
   initiated_by: string;
   state: TransactionState;
   required_approvals: number;
@@ -44,7 +47,7 @@ export const failedChecks = (r: PolicyResult) =>
 
 /** No screening provider exists yet, so a payment of real money can never be reported as clear. */
 function complianceStatus(t: TransactionRow): ComplianceStatus {
-  return t.provider_mode === 'internal' || t.provider_mode === 'simulated' ? 'NOT_REQUIRED' : 'UNAVAILABLE';
+  return ['internal', 'simulated', 'sandbox'].includes(t.provider_mode) ? 'NOT_REQUIRED' : 'UNAVAILABLE';
 }
 
 /**
@@ -64,7 +67,7 @@ export async function evaluate(tx: Tx, orgId: string, t: TransactionRow, stage: 
   const amount = money(BigInt(t.amount), t.currency);
   const { policy, role } = await currentRules(tx, orgId, t);
   const usage = await tx.query<{ used: string }>(
-    `select coalesce(sum(amount), 0)::text as used from transactions where source_account_id = $1 and id <> $2 and state = any($3)
+    `select coalesce(sum(amount + coalesce(fee_paid, fee_limit)), 0)::text as used from transactions where source_account_id = $1 and id <> $2 and state = any($3)
        and coalesce(executed_at, authorised_at) >= date_trunc('day', now() at time zone 'UTC') at time zone 'UTC'`,
     [t.source_account_id, t.id, [...HOLDING_STATES, 'SETTLED']],
   );
@@ -72,7 +75,7 @@ export async function evaluate(tx: Tx, orgId: string, t: TransactionRow, stage: 
   const result = evaluateTransferPolicy({
     policy,
     actor: { kind: 'user', id: t.initiated_by, permissions: role && isRole(role) ? ROLE_PERMISSIONS[role] : new Set() },
-    intent: { sourceAccountId: t.source_account_id, destinationAccountId: t.destination_account_id, amount, kind: t.kind },
+    intent: { sourceAccountId: t.source_account_id, destinationAccountId: t.destination_account_id, amount, kind: t.kind, feeLimit: BigInt(t.fee_limit) },
     controls: { globalFreeze: platform.globalFreeze, readOnly: platform.readOnly, orgFreeze: frozen('organisation', null), providerFrozen: frozen('provider', t.provider) },
     source: facts(t.source_account_id),
     destination: facts(t.destination_account_id),

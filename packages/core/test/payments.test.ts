@@ -3,6 +3,7 @@ import {
   AGENT_FORBIDDEN_PERMISSIONS,
   evaluateTransferPolicy,
   externalPaymentLines,
+  getCurrency,
   type InvoicedLine,
   matchInvoice,
   type OrderedLine,
@@ -45,6 +46,42 @@ describe('external payments in the policy engine', () => {
       'CREDIT bank',
     ]);
   });
+  it('records a network fee on its own line, out of the same account', () => {
+    const lines = externalPaymentLines({ sourceAccountId: 'wallet', destinationAccountId: 'ap', amount: 1_000n, currency: 'TBTC', fee: { accountId: 'fees', amount: 141n } });
+    expect(lines.map((l) => `${l.direction} ${l.accountId} ${l.amount}`)).toEqual(['DEBIT ap 1000', 'DEBIT fees 141', 'CREDIT wallet 1141']);
+  });
+});
+
+describe('the most a payment may cost in network fees', () => {
+  const pay = (amount: string, feeLimit: bigint, over: Partial<TransferPolicyInput> = {}) =>
+    evaluateTransferPolicy(
+      input({ intent: { sourceAccountId: 'bank', destinationAccountId: 'payables', amount: parseMoney(amount, 'ZAR'), kind: 'external_payment', feeLimit }, ...over }),
+    );
+  it('counts towards every limit', () => {
+    expect([pay('100.00', 0n).decision, pay('100.00', 1n).decision]).toEqual(['APPROVED_BY_POLICY', 'REQUIRES_HUMAN_APPROVAL']);
+    expect([pay('4999.99', 0n).requiredApprovals, pay('4999.99', 1n).requiredApprovals]).toEqual([1, 2]);
+    const rich = { sourceAvailable: 10_000_000n };
+    expect([pay('10000.00', 0n, rich).decision, pay('10000.00', 1n, rich).decision]).toEqual(['REQUIRES_HUMAN_APPROVAL', 'BLOCKED_BY_POLICY']);
+    const used = { usedToday: 1_995_000n };
+    expect([pay('50.00', 0n, used).decision, pay('50.00', 1n, used).decision]).toEqual(['APPROVED_BY_POLICY', 'BLOCKED_BY_POLICY']);
+  });
+  it('must be covered by the balance', () => {
+    expect([pay('50.00', 0n, { sourceAvailable: 5_000n }).decision, pay('50.00', 1n, { sourceAvailable: 5_000n }).decision]).toEqual(['APPROVED_BY_POLICY', 'REJECTED']);
+  });
+  it('cannot be negative', () => expect(pay('50.00', -1n).decision).toBe('REJECTED'));
+});
+
+it('test coins are a currency of their own and never mix with bitcoin', () => {
+  expect(getCurrency('TBTC')).toMatchObject({ kind: 'test', exponent: 8 });
+  expect(() => externalPaymentLines({ sourceAccountId: 'w', destinationAccountId: 'd', amount: 0n, currency: 'TBTC' })).toThrow();
+  const paid = evaluateTransferPolicy(
+    input({
+      policy: { version: 't', limits: { BTC: limits, TBTC: limits } },
+      intent: { sourceAccountId: 'bank', destinationAccountId: 'payables', amount: parseMoney('0.00001', 'BTC'), kind: 'external_payment' },
+      source: { id: 'bank', currency: 'TBTC', type: 'ASSET', status: 'active' },
+    }),
+  );
+  expect(paid.decision).toBe('REJECTED');
 });
 
 describe('a cleared review', () => {
@@ -64,8 +101,8 @@ describe('a cleared review', () => {
   });
 });
 
-it('agents can never manage recipients, limits or purchasing', () => {
-  for (const p of ['beneficiaries:manage', 'policies:manage', 'supply:manage', 'supply:approve'] as const) expect(AGENT_FORBIDDEN_PERMISSIONS.has(p)).toBe(true);
+it('agents can never manage recipients, limits, wallets or purchasing', () => {
+  for (const p of ['beneficiaries:manage', 'policies:manage', 'wallets:manage', 'supply:manage', 'supply:approve'] as const) expect(AGENT_FORBIDDEN_PERMISSIONS.has(p)).toBe(true);
 });
 
 describe('three-way invoice matching', () => {

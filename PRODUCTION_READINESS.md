@@ -12,5 +12,6 @@ Real-money connections are refused in code by `assertMayExecute` in `apps/api/sr
 - [ ] Alerts reach a person when an outcome is unknown or a security event is critical
 - [ ] Backups run automatically, and a restore has been practised with realistic data
 - [ ] Low limits are set, and two people must approve
+- [ ] For Bitcoin: we read the network from at least one server of our own, and the owner signs on a hardware device with its own screen
 - [ ] A named person is responsible, and knows how to freeze everything
 - [ ] The first payment is tiny, and goes to an account we control

@@ -1,10 +1,15 @@
 import { existsSync } from 'node:fs';
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.js';
 import { Database } from './db.js';
 import { buildApp } from './http/app.js';
 import { loadMigrations } from './migrate.js';
 import { loadKeyring } from './security/envelope.js';
+
+// Node gives up on an address after 250 ms by default, which is shorter than the
+// round trip from many countries to the services SOLVEN reads from.
+setDefaultAutoSelectFamilyAttemptTimeout(5_000);
 
 async function main(): Promise<void> {
   const config = loadConfig(process.env);

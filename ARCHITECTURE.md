@@ -25,11 +25,12 @@ SOLVEN is one Node.js application backed by PostgreSQL. The reasoning is in [ADR
 |---|---|---|
 | Financial Engine | `packages/core`: `money`, `fx`, `fees`, `rounding` | Built |
 | Ledger | `packages/core/src/ledger.ts` (rules), `apps/api/src/ledger.ts` and migration 0003 (storage) | Built |
-| Transaction Engine | `packages/core`: `policy`, `risk`, `transaction-state`; `apps/api/src/payments` | Built, with a simulator as the only provider |
+| Transaction Engine | `packages/core`: `policy`, `risk`, `transaction-state`; `apps/api/src/payments` | Built |
 | Supply chain | `packages/core/src/invoice-match.ts`, `apps/api/src/supply.ts` | Built |
 | Web interface | `apps/web` | Built for the parts above |
 | Security | `apps/api/src/auth`, `security`, `organisations`, `controls.ts`, `audit*.ts` | Built |
-| Integrations | `apps/api/src/payments/provider.ts` is the interface | No real connection yet |
+| Integrations | `apps/api/src/payments/provider.ts` is the interface, `connections.ts` chooses one | A simulator, and Bitcoin |
+| Bitcoin | `apps/api/src/bitcoin`, migration 0005 | Reads real and test networks; pays on the test network only |
 | Core, Intelligence, Observer | none | Not built |
 
 ## Rules that hold everywhere
@@ -49,6 +50,10 @@ SOLVEN is one Node.js application backed by PostgreSQL. The reasoning is in [ADR
 4. **Execute.** Every rule is checked again against current balances, limits, freezes and roles. "Executing" is saved before anything is sent.
 5. **Record.** The ledger changes only when the provider confirms that the money moved. No clear answer means `OUTCOME_UNKNOWN`: the money stays set aside and nothing is resent.
 6. **Reconcile.** SOLVEN asks the provider what happened and records the answer once.
+
+### When the owner signs elsewhere
+
+A Bitcoin payment adds steps between 4 and 6. "Executing" prepares an unsigned payment instead of sending anything. The owner downloads it, signs it in their own wallet, and either sends it from there or returns it to SOLVEN, which checks that it is exactly the approved payment. Every rule is checked again at each of those steps. See [BITCOIN.md](BITCOIN.md).
 
 ## A request, step by step
 

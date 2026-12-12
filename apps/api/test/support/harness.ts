@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { inject } from 'vitest';
 import { totpCode } from '../../src/auth/totp.js';
+import type { BitcoinChains } from '../../src/bitcoin/service.js';
 import type { Config } from '../../src/config.js';
 import { Database } from '../../src/db.js';
 import { type AppOptions, buildApp } from '../../src/http/app.js';
@@ -123,6 +124,7 @@ export class World {
       databaseUrl?: string;
       paymentProvider?: PaymentProvider;
       webRoot?: string;
+      bitcoinChains?: BitcoinChains;
     } = {},
   ): Promise<World> {
     const logs: string[] = [];
@@ -139,6 +141,7 @@ export class World {
       allowRegistration: true,
       trustProxy: false,
       logLevel: 'trace',
+      bitcoinSources: { mainnet: [], signet: [] },
       secureCookies: false,
       ...options.config,
     };
@@ -147,8 +150,9 @@ export class World {
       db,
       keyring,
       clock: () => new Date(Date.now() + time.offset),
-      rateLimits: options.rateLimits ?? { general: 100_000, signIn: 100_000 },
+      rateLimits: options.rateLimits ?? { general: 100_000, signIn: 100_000, outside: 100_000 },
       ...(options.webRoot ? { webRoot: options.webRoot } : {}),
+      ...(options.bitcoinChains ? { bitcoinChains: options.bitcoinChains } : {}),
       ...(options.paymentProvider ? { paymentProvider: options.paymentProvider } : {}),
       logStream: { write: (line) => void logs.push(line) },
     });

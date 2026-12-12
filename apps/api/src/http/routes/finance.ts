@@ -1,5 +1,6 @@
 import { ACCOUNT_TYPES, TRANSACTION_STATES } from '@solven/core';
 import { z } from 'zod';
+import { BITCOIN_NETWORK_IDS } from '../../bitcoin/network.js';
 import { AppError } from '../../errors.js';
 import { organisationOverview, securityEvents } from '../../overview.js';
 import { type App, metaOf, type Services, sessionOf } from '../context.js';
@@ -29,6 +30,7 @@ function overviewRoutes(app: App, s: Services): void {
     underReview: n,
     readyToExecute: n,
     unresolved: n,
+    inWallet: n.describe('Bitcoin payments waiting for a signature or for confirmations'),
     onHold: n,
     settled: n,
     activeFreezes: n,
@@ -59,9 +61,9 @@ function overviewRoutes(app: App, s: Services): void {
 
   const Provider = z.object({ id: z.string(), name: z.string(), mode: z.enum(['simulated', 'sandbox', 'live']) });
   app.get(
-    '/payment-connection',
-    { config: access, schema: { tags: ['Overview'], summary: 'Which payment connection is in use', response: { 200: Provider, ...errors } } },
-    async () => s.payments.provider,
+    '/payment-connections',
+    { config: access, schema: { tags: ['Overview'], summary: 'Which payment connections exist', response: { 200: z.object({ connections: z.array(Provider) }), ...errors } } },
+    async () => ({ connections: s.payments.connections }),
   );
 }
 
@@ -180,7 +182,7 @@ function settingsRoutes(app: App, { paymentSettings }: Services): void {
   });
   const AccountNumber = z
     .string()
-    .regex(/^[A-Z0-9]{6,34}$/, 'Use 6 to 34 letters and digits, with no spaces')
+    .regex(/^[A-Za-z0-9]{6,90}$/, 'Use letters and digits only, with no spaces')
     .describe('Encrypted on arrival; only the last four characters are shown again');
   const NewRecipient = z.strictObject({ name: z.string().trim().min(1).max(140), country: z.string().regex(/^[A-Z]{2}$/), currency: CurrencyCode, accountNumber: AccountNumber });
   const Params = OrgParams.extend({ id: z.uuid() });
@@ -246,6 +248,8 @@ function transactionRoutes(app: App, { payments }: Services): void {
     kind: z.enum(['internal_transfer', 'external_payment']),
     state: State,
     amount: Money,
+    feeLimit: Money.nullable().describe('The most that may be paid in network fees'),
+    feePaid: Money.nullable().describe('What was paid in network fees'),
     reference: z.string(),
     provider: z.string(),
     providerMode: z.enum(['internal', 'simulated', 'sandbox', 'live']).describe('Only "live" ever means real money'),
@@ -263,7 +267,23 @@ function transactionRoutes(app: App, { payments }: Services): void {
     executedAt: Timestamp.nullable(),
     finishedAt: Timestamp.nullable(),
   });
+  const Bitcoin = z.object({
+    network: z.enum(BITCOIN_NETWORK_IDS),
+    wallet: z.string(),
+    status: z.enum(['prepared', 'given_out', 'sent', 'withdrawn', 'finished']),
+    txid: z.string(),
+    recipientAddress: z.string(),
+    amount: Money,
+    fee: Money,
+    change: z.object({ address: z.string(), amount: Money }).nullable(),
+    coins: z.number().int(),
+    virtualSize: z.number().int(),
+    preparedAt: Timestamp,
+    givenOutAt: Timestamp.nullable(),
+    sentAt: Timestamp.nullable(),
+  });
   const Detail = Transaction.extend({
+    bitcoin: Bitcoin.nullable().describe('For Bitcoin payments: what to compare with your own wallet before signing'),
     history: z.array(z.object({ seq: z.number().int(), from: z.string().nullable(), to: z.string(), reason: z.string(), actor: z.string(), at: Timestamp })),
     approvals: z.array(z.object({ name: z.string(), note: z.string().nullable(), at: Timestamp })),
     evaluation: z
@@ -284,6 +304,7 @@ function transactionRoutes(app: App, { payments }: Services): void {
     amount: Amount,
     currency: CurrencyCode,
     reference: z.string().trim().min(1).max(140),
+    feeLimit: Amount.optional().describe('Bitcoin only: the most that may be paid in network fees'),
   });
   const Params = OrgParams.extend({ id: z.uuid() });
   const Moved = z.object({ state: State });

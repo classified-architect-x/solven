@@ -12,6 +12,7 @@ export const STEP_UP_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(
   'transactions:reconcile',
   'beneficiaries:manage',
   'policies:manage',
+  'wallets:manage',
   'ledger:post',
   'ledger:accounts:manage',
   'supply:approve',
@@ -61,8 +62,16 @@ export async function inOrganisation<T>(deps: AccessDeps, session: Session, orgI
       throw new AppError(403, 'ORGANISATION_SUSPENDED', 'This organisation is suspended and can only be viewed.');
     }
     if (STEP_UP_PERMISSIONS.has(permission)) deps.auth.requireRecentMfa(session);
-    return fn(tx, { userId: session.userId, role: row.role, permissions });
+    return fn(tx, { userId: session.userId, role: row.role, permissions }).catch((err: unknown) => {
+      throw attributed(err, session.userId, orgId);
+    });
   });
+}
+
+/** Say who and which organisation a refusal was about, once membership is known. */
+export function attributed(err: unknown, userId: string, orgId: string): unknown {
+  if (!(err instanceof AppError) || !err.signal || err.signal.orgId) return err;
+  return new AppError(err.status, err.code, err.message, { ...err.signal, userId, orgId });
 }
 
 /**

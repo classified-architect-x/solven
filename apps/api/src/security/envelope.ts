@@ -172,4 +172,5 @@ export const secretContext = {
   totp: (userId: string) => `totp/${userId}`,
   credential: (orgId: string, credentialId: string) => `credential/${orgId}/${credentialId}`,
   beneficiary: (orgId: string, beneficiaryId: string) => `beneficiary/${orgId}/${beneficiaryId}`,
+  bitcoinWallet: (orgId: string, walletId: string) => `bitcoin-wallet/${orgId}/${walletId}`,
 } as const;

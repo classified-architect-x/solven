@@ -3,6 +3,7 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, 
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { RequestMeta } from '../audit.js';
 import type { AuthService, IssuedSession, Session } from '../auth/service.js';
+import type { BitcoinService } from '../bitcoin/service.js';
 import type { Config } from '../config.js';
 import type { ControlService } from '../controls.js';
 import type { CredentialService } from '../credentials.js';
@@ -47,8 +48,11 @@ export interface Services {
   readonly paymentSettings: PaymentSettings;
   readonly payments: PaymentService;
   readonly supply: SupplyService;
+  readonly bitcoin: BitcoinService;
   /** Sign-in style routes: requests per minute from one address. */
   readonly signInRateLimit: number;
+  /** Routes that make SOLVEN ask services outside it: requests per minute from one address. */
+  readonly outsideRateLimit: number;
 }
 
 /** The session of a route declared `pending` or `session`. */

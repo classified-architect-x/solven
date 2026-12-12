@@ -50,9 +50,10 @@ Freezing needs no second factor; unfreezing does. If the control state cannot be
 ## Moving money
 
 - SOLVEN never holds money or private keys. See [ADR 0006](docs/adr/0006-a-bridge-not-a-vault.md).
-- The only payment connection is a simulator. Real-money connections are refused in code. See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
+- The payment connections are a simulator and the Bitcoin test network. Real-money connections are refused in code, and real Bitcoin payments again by the database. See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
 - The database itself refuses unbalanced entries, overdrafts, edits to posted entries, self-approval and skipped states, even if the application is wrong.
-- Changed bank details force a review by a second person for 72 hours.
+- An approval is for particular account details. Changing a recipient's details stops every payment proposed before, and for 72 hours each new one needs approval by a second person.
+- A signed Bitcoin payment is accepted only if it is exactly the approved one and every signature covers all of it. What a data source says about a coin is checked against the coin's original transaction. See [ADR 0007](docs/adr/0007-bitcoin-signed-elsewhere.md).
 
 ## Records
 
@@ -67,9 +68,10 @@ Freezing needs no second factor; unfreezing does. If the control state cannot be
 | Passwords              | Argon2id                     | No                                      |
 | Token and audit hashes | SHA-256                      | Not in a way that calls for replacement |
 | One-time codes         | HMAC-SHA-1 (TOTP)            | No                                      |
+| Checking Bitcoin signatures | ECDSA on secp256k1 (Bitcoin's own) | Yes, for Bitcoin as a whole |
 | Browser connections    | TLS, from your reverse proxy | Yes: depends on its key exchange        |
 
-Stored envelopes name their algorithm and key, so a new algorithm can be added and data migrated gradually. SOLVEN uses no public-key cryptography of its own yet. When it needs some, for example to sign approvals, the candidates are ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), all available in Node's OpenSSL. SOLVEN is not "quantum-proof", and cannot change the cryptography of Bitcoin or any other external network.
+Stored envelopes name their algorithm and key, so a new algorithm can be added and data migrated gradually. SOLVEN signs nothing itself. When it needs some, for example to sign approvals, the candidates are ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), all available in Node's OpenSSL. SOLVEN is not "quantum-proof", and cannot change the cryptography of Bitcoin or any other external network.
 
 ## Known gaps
 

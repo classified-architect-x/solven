@@ -144,7 +144,7 @@ Reviewed with every change to authentication, permissions, cryptography, money m
 - **Prevention:** One-time codes and invitations are consumed atomically; CSRF header and origin checks
 - **Detection:** `auth.mfa_failed`, `access.invitation_refused`
 - **Recovery:** Revoke sessions
-- **Residual risk:** General request idempotency arrives with the transaction engine
+- **Residual risk:** Only proposals carry an idempotency key; other requests rely on the state they change
 
 ## 15. Duplicate transactions
 
@@ -188,23 +188,23 @@ Reviewed with every change to authentication, permissions, cryptography, money m
 
 ## 19. Malicious integrations
 
-- **Attack surface:** Provider adapters (planned)
+- **Attack surface:** Bitcoin data sources; later, banks and other providers
 - **Security boundary:** Provider → SOLVEN
-- **Potential impact:** False balances or confirmations
-- **Prevention:** Planned: adapters treated as untrusted, with validated responses
-- **Detection:** Planned: reconciliation differences shown
-- **Recovery:** Freeze the provider
-- **Residual risk:** Not built yet
+- **Potential impact:** False balances or confirmations, excessive fees
+- **Prevention:** Strict schemas; no redirects; size and time limits; coins checked against their original transactions; fees capped by the approved limit; final only when every source agrees
+- **Detection:** `bitcoin.source_wrong` is critical; sources that disagree are shown; wallet and ledger differences are shown
+- **Recovery:** Freeze the provider; replace the source in the configuration
+- **Residual risk:** All sources could lie together, or there may be only one. A source can hide coins, which lowers a balance but cannot spend anything
 
 ## 20. Blockchain-specific threats
 
-- **Attack surface:** Chain data (planned)
-- **Security boundary:** Chain → SOLVEN
-- **Potential impact:** Acting on a reversed or fake transaction
-- **Prevention:** Planned: read-only first; confirmation depth; reorganisation handling
-- **Detection:** Planned
-- **Recovery:** Planned
-- **Residual risk:** Not built yet. No private keys are held anywhere
+- **Attack surface:** Chain data, unsigned and signed payments, wallet descriptors
+- **Security boundary:** Chain → SOLVEN; SOLVEN ↔ owner's wallet
+- **Potential impact:** Paying the wrong address, paying twice, recording a payment that is later reversed
+- **Prevention:** No keys are held, and pasted keys are refused; a payment is compared with its approval when built and again when signed; partial signatures are refused; a coin is used by one open payment; absence never counts as failure; confirmation depth; test and real coins are separate currencies
+- **Detection:** `bitcoin.private_key_refused` and `payments.recipient_changed`; replaced payments are recognised
+- **Recovery:** Spend the coins back to yourself; correct the ledger with a new entry
+- **Residual risk:** A taken-over SOLVEN could show a false address, so the owner must compare it on their wallet's own screen, and with the recipient. A reversal deeper than the required confirmations is not handled. A freeze cannot stop a wallet that already has the file
 
 ## 21. Insider manipulation of records
 
