@@ -30,7 +30,7 @@ The `solven_owner` and `solven_app` roles must exist first. Then, before letting
 3. Compare the latest audit hashes with any you exported.
 4. Lift the switches with `read-only --off` and `unfreeze`.
 
-Once SOLVEN handles external payments, every payment in flight at the time of the failure must be reconciled with the provider before the freeze is lifted. It must never be sent again from the restored state.
+Before lifting the freeze, reconcile every payment that was in flight with its provider. Never send one again from the restored state.
 
 ## Practise
 
@@ -39,6 +39,7 @@ Once SOLVEN handles external payments, every payment in flight at the time of th
 | Date | Result | Data |
 |---|---|---|
 | 2026-12-12 | Passed, 4 seconds | 10 rows in 13 tables |
+| 2026-12-12 | Passed, 5 seconds | 145 rows in 31 tables, including ledger and payments |
 
 That shows the procedure works. It says nothing about recovery time with real amounts of data.
 

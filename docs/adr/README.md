@@ -8,4 +8,5 @@ Short records of decisions that are costly to reverse. Add a new one rather than
 | [0002](0002-integer-money.md)         | Money is whole numbers of minor units | Accepted |
 | [0003](0003-tenant-isolation.md)      | The database separates organisations  | Accepted |
 | [0004](0004-code-defined-rbac.md)     | Roles and permissions live in code    | Accepted |
-| [0005](0005-passwords-and-secrets.md) | Use Node's built-in cryptography      | Accepted |
+| [0005](0005-passwords-and-secrets.md) | Use Node's built-in cryptography | Accepted |
+| [0006](0006-a-bridge-not-a-vault.md) | SOLVEN is a bridge, not a vault | Accepted |

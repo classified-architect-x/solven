@@ -33,6 +33,7 @@ import { financeRoutes } from './routes/finance.js';
 import { healthRoutes } from './routes/health.js';
 import { organisationRoutes } from './routes/organisations.js';
 import { supplyRoutes } from './routes/supply.js';
+import { webRoutes } from './web.js';
 
 export interface AppOptions {
   readonly config: Config;
@@ -41,6 +42,8 @@ export interface AppOptions {
   readonly clock?: () => Date;
   /** Defaults to the simulator, the only payment connection that exists. */
   readonly paymentProvider?: PaymentProvider;
+  /** Folder holding the built web interface. Without it, only the API is served. */
+  readonly webRoot?: string;
   /** Requests per minute from one address: overall, and on sign-in style routes. */
   readonly rateLimits?: { readonly general: number; readonly signIn: number };
   readonly logStream?: { write(line: string): void };
@@ -176,6 +179,7 @@ export async function buildApp(options: AppOptions): Promise<App> {
   await app.register(async (scope) => organisationRoutes(scope as unknown as App, services), { prefix: '/v1' });
   await app.register(async (scope) => financeRoutes(scope as unknown as App, services), { prefix: '/v1' });
   await app.register(async (scope) => supplyRoutes(scope as unknown as App, services), { prefix: '/v1' });
+  if (options.webRoot) await webRoutes(app, options.webRoot);
   app.get('/openapi.json', { config: { access: 'public' }, schema: { hide: true } }, async (_req, reply) => reply.send(app.swagger()));
 
   await app.ready();

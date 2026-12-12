@@ -65,11 +65,18 @@ describe('stored credentials', () => {
     // Other test files use keys of their own, so leave only what this one stored.
     await w.admin.query('delete from user_totp where user_id <> $1', [owner.id]);
     await w.admin.query('delete from encrypted_credentials where org_id <> $1', [org]);
+    const leaveOthersAt = (key: string) => w.admin.query('update beneficiaries set key_id = $2 where org_id <> $1', [org, key]);
+    await leaveOthersAt('test-2');
+    const added = await owner.post(`${url}/recipients`, { name: 'Key change', country: 'ZA', currency: 'ZAR', accountNumber: '62009998888' });
+    expect(added.status).toBe(201);
+    const accountEnvelope = async () => (await w.admin.query('select details_envelope from beneficiaries where id = $1', [added.body.id])).rows[0].details_envelope;
     const op = await Operator.connect(inject('ownerUrl'), 'test-rewrap');
     expect(await op.rewrapSecrets(ring('test-2'))).toBeGreaterThan(1);
     expect(await op.rewrapSecrets(ring('test-2'))).toBe(0);
     const onlyNew = new Keyring('test-2', new Map([['test-2', fresh]]));
     expect(open(onlyNew, (await row(id)).envelope, secretContext.credential(org, id))).toBe(SECRET);
+    expect(open(onlyNew, await accountEnvelope(), secretContext.beneficiary(org, added.body.id))).toBe('62009998888');
+    await leaveOthersAt('test-1');
     await op.rewrapSecrets(ring('test-1')); // the running app only has the first key
     await op.close();
   });

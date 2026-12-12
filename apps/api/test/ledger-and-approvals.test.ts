@@ -52,6 +52,21 @@ describe('ledger', () => {
     await expect(asApp(empty, [b.org, b.owner.id])).rejects.toThrow(/at least two lines/);
   });
 
+  it('the database refuses an unbalanced entry and an overdraft even when the application is bypassed', async () => {
+    const force = (debit: number, credit: number) =>
+      w.db.transaction({ userId: b.owner.id, orgId: b.org }, async (tx) => {
+        const id = randomUUID();
+        await tx.query(`insert into journal_entries (id, org_id, kind, description, posted_by) values ($1, $2, 'manual', 'forced', $3)`, [id, b.org, b.owner.id]);
+        const line = `insert into journal_lines (org_id, entry_id, account_id, direction, amount, currency) values ($1, $2, $3, $4, $5, 'ZAR')`;
+        await tx.query(line, [b.org, id, b.payables, 'DEBIT', debit]);
+        await tx.query(line, [b.org, id, b.bank, 'CREDIT', credit]);
+      });
+    const before = await b.balances();
+    await expect(force(500, 499)).rejects.toThrow(/debits and credits differ/);
+    await expect(force(999_999_999, 999_999_999)).rejects.toThrow(/overdrawn/);
+    expect(await b.balances()).toEqual(before);
+  });
+
   it('closes an account only when it is empty', async () => {
     expect((await b.owner.post(`${b.url}/accounts/${b.bank}/close`)).code).toBe('ACCOUNT_IN_USE');
   });

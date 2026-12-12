@@ -17,6 +17,17 @@ The migrations in `apps/api/migrations` are the source of truth. They are applie
 | `platform_controls` | Platform-wide switches | One row; the API can only read it |
 | `execution_freezes` | Freezes and their history | One active freeze per target |
 | `encrypted_credentials` | Provider credentials | Ciphertext is erased on revocation |
+| `ledger_accounts`, `account_balances` | Accounts and running totals | Totals are written only by a trigger |
+| `journal_entries`, `journal_lines` | Posted entries | Must balance, cannot overdraw, never change |
+| `transfer_limits` | Payment limits per currency | Each change adds a version; none means nothing may move |
+| `beneficiaries` | Recipients and suppliers | Account number encrypted |
+| `transactions` | Payments and transfers | Unique idempotency key per organisation |
+| `transaction_events`, `transaction_transitions` | Full history, and the allowed paths | Append-only; the state must match the history |
+| `policy_evaluations`, `transaction_approvals` | Which rules were checked, who approved | Append-only; nobody approves their own |
+| `purchase_orders`, `purchase_order_lines` | What was ordered | Approver is never the creator |
+| `deliveries`, `delivery_lines` | What arrived | |
+| `invoices`, `invoice_lines` | What was billed | One number per supplier; only matched invoices can be paid |
+| `simulated_payments` | What the simulator was told | No real money |
 | `schema_migrations` | Applied migrations | With checksums |
 
 ## Conventions
@@ -29,4 +40,4 @@ The migrations in `apps/api/migrations` are the source of truth. They are applie
 
 ## Still to come
 
-Financial accounts, ledger accounts, journal entries and lines, transaction proposals, transactions, approvals, beneficiaries, exchange rates, providers and connections, external references, risk assessments, compliance checks, reconciliation records, AI model settings, agents and their execution records, notifications, monitoring subscriptions, and an event outbox.
+Exchange rates, provider connections, statements imported from providers, compliance checks, AI model settings, agents and their runs, notifications, monitoring subscriptions, and an event outbox.

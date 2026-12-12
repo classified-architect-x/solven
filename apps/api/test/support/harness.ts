@@ -116,7 +116,14 @@ export class World {
   }
 
   static async start(
-    options: { config?: Partial<Config>; rateLimits?: NonNullable<AppOptions['rateLimits']>; keyring?: Keyring; databaseUrl?: string; paymentProvider?: PaymentProvider } = {},
+    options: {
+      config?: Partial<Config>;
+      rateLimits?: NonNullable<AppOptions['rateLimits']>;
+      keyring?: Keyring;
+      databaseUrl?: string;
+      paymentProvider?: PaymentProvider;
+      webRoot?: string;
+    } = {},
   ): Promise<World> {
     const logs: string[] = [];
     const time = { offset: 0 };
@@ -141,6 +148,7 @@ export class World {
       keyring,
       clock: () => new Date(Date.now() + time.offset),
       rateLimits: options.rateLimits ?? { general: 100_000, signIn: 100_000 },
+      ...(options.webRoot ? { webRoot: options.webRoot } : {}),
       ...(options.paymentProvider ? { paymentProvider: options.paymentProvider } : {}),
       logStream: { write: (line) => void logs.push(line) },
     });

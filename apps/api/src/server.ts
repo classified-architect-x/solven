@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.js';
 import { Database } from './db.js';
 import { buildApp } from './http/app.js';
@@ -15,7 +17,10 @@ async function main(): Promise<void> {
   const [applied, expected] = [await db.currentMigration(), (await loadMigrations()).length];
   if (applied !== expected) throw new Error(`The database is at migration ${applied} but this version needs ${expected}. Run: npm run db:migrate`);
 
-  const app = await buildApp({ config, db, keyring });
+  const webRoot = fileURLToPath(new URL('../../web/dist/', import.meta.url));
+  const hasWeb = existsSync(webRoot);
+  const app = await buildApp({ config, db, keyring, ...(hasWeb ? { webRoot } : {}) });
+  if (!hasWeb) app.log.warn('the web interface has not been built, so only the API is available');
   await app.listen({ host: config.host, port: config.port });
 
   let stopping = false;

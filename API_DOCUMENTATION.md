@@ -56,4 +56,20 @@ The rest are under `/v1/organisations/{orgId}`. † needs a code entered in the 
 | `POST /freezes/{id}/lift` | Unfreeze | `controls:unfreeze` † |
 | `GET`, `POST /credentials` | List without values, store | `credentials:manage` † |
 | `PUT /credentials/{id}/secret`, `DELETE /credentials/{id}` | Replace, revoke | `credentials:manage` † |
-| `GET /audit`, `GET /audit/verification` | Read, check integrity | `audit:read` |
+| `GET /audit`, `GET /audit/verification`, `GET /security-events` | Read, check integrity | `audit:read` |
+| `GET /overview` | What needs attention | `org:read` |
+| `GET /accounts`, `GET /journal` | Balances and entries | `ledger:read` |
+| `POST /accounts`, `POST /accounts/{id}/close` | Open, close | `ledger:accounts:manage` † |
+| `POST /journal`, `POST /journal/{id}/reverse` | Post by hand, reverse | `ledger:post` † |
+| `GET /limits`, `GET /recipients`, `GET /transactions`, `GET /transactions/{id}` | Read | `transactions:read` |
+| `PUT /limits` | Set limits for a currency | `policies:manage` † |
+| `POST /recipients`, `PUT /recipients/{id}/account`, `PUT /recipients/{id}/status` | Manage recipients | `beneficiaries:manage` † |
+| `POST /transactions` | Propose; needs an `Idempotency-Key` header | `transactions:propose` |
+| `POST /transactions/{id}/approve`, `/reject`, `/clear-review` | Decide, never on your own | `transactions:approve` † |
+| `POST /transactions/{id}/execute` | Carry out | `transactions:execute` † |
+| `POST /transactions/{id}/reconcile` | Ask the provider; never resends | `transactions:reconcile` † |
+| `POST /transactions/{id}/cancel`, `/reevaluate` | Cancel, check again | `transactions:cancel`, `transactions:propose` |
+| `GET /supply` | Orders and invoices | `supply:read` |
+| `POST /supply/orders`, `…/{id}/deliveries`, `…/{id}/invoices`, `/supply/invoices/{id}/match`, `/cancel` | Run purchasing | `supply:manage` |
+| `POST /supply/orders/{id}/decision` | Approve or cancel an order | `supply:approve` † |
+| `POST /supply/invoices/{id}/pay` | Propose paying a matched invoice | `transactions:propose` |

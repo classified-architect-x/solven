@@ -1,75 +1,66 @@
 # Build status
 
-**Updated:** 2026-12-12 · **Stage of everything here:** development. Nothing is sandbox tested with a provider, security reviewed or production ready.
+**Updated:** 2026-12-12 · **Stage of everything here:** development. Nothing has been tested with a real provider, security reviewed or made production ready. **SOLVEN cannot move real money yet.**
 
 ## Where we are
 
 | Milestone | State |
 |---|---|
-| 1. Foundation | Done, except that the automated checks have not yet run on GitHub |
-| 2. Security foundation | Done; gaps listed below |
-| 3. Financial foundation | Started: the rules exist as tested library code, with no storage or API |
-| 4–11 | Not started |
-
-## What works
-
-- **Core library** (existed before this stretch; layout changes only): money, currencies, exchange rates, fees, ledger rules, transaction states, risk rules, permissions, transfer policy engine.
-- **Accounts:** registration, sign-in, sessions, password change, two-step verification, recovery codes, limits on guessing.
-- **Organisations:** roles, invitations, and isolation enforced by both the application and the database.
-- **Records:** hash-chained audit trail that detects edits, and separate security events.
-- **Emergency controls:** platform freeze, read-only mode, incident mode, and freezes per organisation, provider, account or agent.
-- **Credentials:** encrypted storage, replacement, revocation and key rotation.
-- **Operations:** migrations, operator commands, local database, backup drill.
+| Foundation | Done, except that the automated checks have not yet run on GitHub |
+| Security | Done; gaps listed below |
+| Ledger, payments, approvals, reconciliation | Done, with a payment simulator |
+| Supply chain | Done: orders, deliveries, invoice matching, payment proposals |
+| Web interface | Done for everything above |
+| Bitcoin, banks, other wallets | Not started; Bitcoin is next |
+| AI providers and agents, market data, stocks, loans | Not started |
 
 ## Tests
 
-Last full run: 2026-12-12, on a clean copy of the project in Kali Linux (WSL) with Node 24.22 and PostgreSQL 18.7.
+Last full run: 2026-12-12, in Kali Linux (WSL) with Node 24.22 and PostgreSQL 18.7.
 
 | Check | Result |
 |---|---|
-| Core tests | 93 passed, 0 failed |
-| API tests, against a real PostgreSQL | 118 passed, 0 failed |
+| Core tests | 107 passed, 0 failed |
+| API tests, against a real PostgreSQL | 161 passed, 0 failed |
 | Lint, type check, build | Passed |
 | `npm audit`; package signatures | 0 known vulnerabilities; verified |
-| Backup and restore drill | Passed with 10 rows in 13 tables |
-| Deliberately removing 14 protections, one at a time | A test fails for each. At first 12 of 14 did: one gap needed a new test, and one was covered by a second layer. |
+| Clean install from a fresh copy | Passed, and served the interface |
+| Backup and restore drill | Passed with 145 rows in 31 tables |
+| Deliberately removing 24 protections, one at a time | A test fails for each. Two gaps were found this way and now have tests. |
+| Interface in a real browser | Sign-up, two-step set-up, payment, two approvals, lost answer and reconciliation, ledger, purchase order. All nine pages fit a phone screen. |
 
-**Found by a failed test:** when the test machine froze for 10 seconds, the database cancelled a change and the API reported a general error instead of saying that nothing was done. It now answers `SERVICE_BUSY`, with a test.
+**Not run:** the GitHub Actions workflow, including Gitleaks and CodeQL. Load testing. Any independent security review. The interface has no automated tests yet, and delivery and invoice screens were not clicked through by hand.
 
-**Not run:** the GitHub Actions workflow, including Gitleaks and CodeQL. Load testing. Any independent security review.
+**Found by tests and fixed:** a database time-out was reported as a general error, not as "nothing was done". Key rotation did not yet cover recipients' account numbers in its test.
 
 ## Known problems and limits
 
-1. **Freezes are not enforced on transactions,** because nothing executes transactions yet. Read-only mode is enforced.
-2. **A reviewed high-risk transfer could never proceed.** The policy engine returns `REVIEW_REQUIRED` for any high-risk transfer and has no input saying that a review was completed. This must be solved when transactions are stored.
-3. Rate limits are counted per process.
-4. Email addresses are not verified and no email is sent, so invitation tokens are passed on by hand.
-5. Guessing on purpose can keep someone's account paused, for up to 15 minutes at a time.
-6. Nothing alerts anyone about security events.
-7. Old sessions and security events are never deleted.
-8. Passwords are not checked against a breach database.
-9. There is no container image.
+1. Payments go to a simulator. Real-money connections are refused in code: see [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
+2. No sanctions or fraud screening provider exists. A real payment would be held for that reason alone.
+3. An accepted payment is confirmed only when someone presses "Ask the provider". Nothing checks automatically yet.
+4. Currency exchange exists in the core library but cannot be used in a payment.
+5. The daily limit counts each account separately and uses UTC days.
+6. Rate limits are counted per process.
+7. Email addresses are not verified and no email is sent, so invitation tokens are passed on by hand.
+8. Guessing on purpose can keep someone's account paused, for up to 15 minutes at a time.
+9. Nothing alerts anyone about security events or unknown payment outcomes.
+10. Old sessions and security events are never deleted.
+11. There is no container image.
 
 ## Waiting on people
 
 | Needed | For |
 |---|---|
+| Approval of GitHub's `workflow` permission | Adding the automated checks to the repository |
 | Branch protection switched on in GitHub settings | Enforcing review; steps are in [DEPLOYMENT.md](DEPLOYMENT.md) |
-| An AI provider key | Testing milestone 4 against a real model |
-| Provider accounts, and legal and regulatory advice | Any bank, brokerage or payment connection |
-
-## Commands used to verify
-
-`npm ci --ignore-scripts`, `npm run build`, `npm run db:start`, `npm run db:migrate`, `npm run lint`, `npm run typecheck`, `npm audit --audit-level=moderate`, `npm audit signatures`, `npm test`, `npm run drill`, `npm run operator -- controls`
-
-## Files
-
-Added in this stretch: `apps/api`, `docs/adr`, `scripts`, `.github`, `biome.json`, `.npmrc`, `.nvmrc`, `.env.example` and the documents in the top folder. Changed: `package.json`, `package-lock.json`, and the layout of files in `packages/core`.
+| A test-network Bitcoin wallet | Testing the Bitcoin connection |
+| An account with a bank or payment company that offers an API | Any connection to ordinary currencies |
+| Legal advice for the countries involved | Any use for other people's payments |
+| An AI provider key | Testing agents against a real model |
 
 ## Next
 
-1. Migration 0003: financial accounts, ledger accounts, journal entries and lines. Balance and immutability are enforced by the database.
-2. Transactions with an idempotency key, full state history and stored policy results.
-3. Approvals where the approver is never the initiator, and an input that records a completed review.
-4. A simulated execution adapter, clearly labelled as simulated, that can time out so `OUTCOME_UNKNOWN` and reconciliation are really exercised.
-5. Enforce freezes before execution.
+1. Read-only Bitcoin: addresses, balances, confirmations and fees from the public network, with the source and time shown.
+2. Bitcoin payments on the test network: SOLVEN prepares, the owner signs in their own wallet, SOLVEN tracks confirmations.
+3. Automatic reconciliation in the background, and alerts for unknown outcomes.
+4. One payment company's sandbox.

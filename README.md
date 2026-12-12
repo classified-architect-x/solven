@@ -1,6 +1,6 @@
 # SOLVEN
 
-Open-source financial infrastructure in which AI may analyse and propose, but only deterministic rules and people can authorise.
+Open-source financial infrastructure: a bridge between the accounts, wallets and supply chains people already have. SOLVEN never holds money. AI may analyse and propose, but only fixed rules and people can authorise.
 
 > **Early development.** SOLVEN cannot move real money: it has no live bank, payment, trading or blockchain connection. It has had no independent security review. Do not store real financial data in it.
 
@@ -8,14 +8,15 @@ Open-source financial infrastructure in which AI may analyse and propose, but on
 
 | Area | State |
 |---|---|
-| Money arithmetic, exchange-rate conversion, fees, ledger rules, transaction states, transfer policy engine | Library code with tests, not yet connected to the API |
+| Double-entry ledger in 16 currencies, including Bitcoin | Working and tested |
+| Payments and transfers: rules, limits, separate approvers, reconciliation | Working and tested, **against a simulator only** |
+| Supply chain: purchase orders, deliveries, three-way invoice matching | Working and tested |
 | Accounts, sessions, two-step verification | Working and tested |
 | Organisations, roles, invitations, tenant isolation | Working and tested |
 | Audit trail, emergency controls, encrypted credentials | Working and tested |
-| Stored ledger, transactions and approvals | Not started |
 | AI providers and agents | Not started |
 | Bank, Bitcoin and market data connections | Not started |
-| Web interface | Not started |
+| Web interface | Working, for everything above |
 
 [SOLVEN_BUILD_STATUS.md](SOLVEN_BUILD_STATUS.md) has the detail, including known problems. [ROADMAP.md](ROADMAP.md) has the order of work.
 
@@ -28,16 +29,17 @@ npm ci --ignore-scripts
 npm run build
 npm run db:start      # creates a local database and a .env with random passwords
 npm run db:migrate
-npm run dev           # http://127.0.0.1:8400
+npm run dev           # then open http://localhost:8400
 ```
 
-Check it with `curl http://127.0.0.1:8400/health/ready`, and run the tests with `npm test`. The API describes itself at `/openapi.json`.
+Create an account, turn on two-step verification, and follow "Getting started" on the first page. Run the tests with `npm test`. The API describes itself at `/openapi.json`.
 
 ## How it is arranged
 
 ```
 packages/core   pure financial rules: no network, database or clock
 apps/api        HTTP API, database migrations and operator commands
+apps/web        web interface, served by the API
 docs/adr        why things are the way they are
 scripts         local database, database roles, backup drill
 ```
@@ -45,7 +47,7 @@ scripts         local database, database roles, backup drill
 ## Documentation
 
 - **Build and contribute:** [DEVELOPMENT.md](DEVELOPMENT.md), [CONTRIBUTING.md](CONTRIBUTING.md), [ARCHITECTURE.md](ARCHITECTURE.md), [DATA_MODEL.md](DATA_MODEL.md), [API_DOCUMENTATION.md](API_DOCUMENTATION.md)
-- **Run:** [DEPLOYMENT.md](DEPLOYMENT.md), [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md), [PRIVACY.md](PRIVACY.md)
+- **Run:** [DEPLOYMENT.md](DEPLOYMENT.md), [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md), [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md), [PRIVACY.md](PRIVACY.md)
 - **Security:** [SECURITY.md](SECURITY.md), [SECURITY_ARCHITECTURE.md](SECURITY_ARCHITECTURE.md), [THREAT_MODEL.md](THREAT_MODEL.md)
 
 ## Licence

@@ -24,10 +24,13 @@ SOLVEN is one Node.js application backed by PostgreSQL. The reasoning is in [ADR
 | Module in the brief | Where | State |
 |---|---|---|
 | Financial Engine | `packages/core`: `money`, `fx`, `fees`, `rounding` | Built |
-| Ledger | `packages/core/src/ledger.ts` has the rules | Storage not built |
-| Transaction Engine | `packages/core`: `transaction-state`, `policy`, `risk` have the rules | Storage and execution not built |
+| Ledger | `packages/core/src/ledger.ts` (rules), `apps/api/src/ledger.ts` and migration 0003 (storage) | Built |
+| Transaction Engine | `packages/core`: `policy`, `risk`, `transaction-state`; `apps/api/src/payments` | Built, with a simulator as the only provider |
+| Supply chain | `packages/core/src/invoice-match.ts`, `apps/api/src/supply.ts` | Built |
+| Web interface | `apps/web` | Built for the parts above |
 | Security | `apps/api/src/auth`, `security`, `organisations`, `controls.ts`, `audit*.ts` | Built |
-| Core, Intelligence, Observer, Integrations | none | Not built |
+| Integrations | `apps/api/src/payments/provider.ts` is the interface | No real connection yet |
+| Core, Intelligence, Observer | none | Not built |
 
 ## Rules that hold everywhere
 
@@ -37,6 +40,15 @@ SOLVEN is one Node.js application backed by PostgreSQL. The reasoning is in [ADR
 4. **Unknown is not failed.** A timeout leads to `OUTCOME_UNKNOWN`, which only reconciliation can resolve. There is no automatic retry.
 5. **A change and its audit record share one transaction.**
 6. **All organisation data goes through `inOrganisation`**, and the database enforces the same boundary again.
+
+## A payment, step by step
+
+1. **Propose.** The request carries an idempotency key, so sending it twice creates one payment. The rules are checked and the result is stored. Nothing moves.
+2. **Review**, if the risk is high, by someone other than the proposer.
+3. **Approve**, by one or two people who are not the proposer.
+4. **Execute.** Every rule is checked again against current balances, limits, freezes and roles. "Executing" is saved before anything is sent.
+5. **Record.** The ledger changes only when the provider confirms that the money moved. No clear answer means `OUTCOME_UNKNOWN`: the money stays set aside and nothing is resent.
+6. **Reconcile.** SOLVEN asks the provider what happened and records the answer once.
 
 ## A request, step by step
 

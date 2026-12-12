@@ -1,0 +1,154 @@
+import type { Transaction } from '../api';
+import { Amount, Badge, Loaded, Page, Panel, Tag, useApp, useLoad, when } from '../ui';
+
+type Counts = Record<
+  | 'awaitingApproval'
+  | 'underReview'
+  | 'readyToExecute'
+  | 'unresolved'
+  | 'onHold'
+  | 'settled'
+  | 'activeFreezes'
+  | 'disputedInvoices'
+  | 'overdueInvoices'
+  | 'draftOrders'
+  | 'members'
+  | 'accounts',
+  number
+> & { limitsSet: boolean };
+
+export function Overview() {
+  const { url, me } = useApp();
+  const counts = useLoad<Counts>(`${url}/overview`);
+  const recent = useLoad<{ transactions: Transaction[] }>(`${url}/transactions?limit=8`);
+  const c = counts.data;
+  const steps: [string, string, boolean][] = c
+    ? [
+        ['Turn on two-step verification', 'settings', me.mfaEnabled],
+        ['Open your ledger accounts', 'ledger', c.accounts > 0],
+        ['Set payment limits', 'recipients', c.limitsSet],
+        ['Invite someone who can approve', 'people', c.members > 1],
+      ]
+    : [];
+  return (
+    <Page title="Overview">
+      {c && c.unresolved > 0 && (
+        <p className="strip bad">
+          {c.unresolved} payment{c.unresolved > 1 ? 's have' : ' has'} no confirmed outcome. Check with the provider before paying again. <a href="#/transactions">Open payments</a>
+        </p>
+      )}
+      <Loaded from={counts}>
+        {(d) => (
+          <div className="tiles">
+            {(
+              [
+                ['Awaiting approval', d.awaitingApproval, 'transactions', 'attention'],
+                ['Need review', d.underReview, 'transactions', 'attention'],
+                ['Approved, not sent', d.readyToExecute, 'transactions', ''],
+                ['Outcome unknown', d.unresolved, 'transactions', 'alarm'],
+                ['Disputed invoices', d.disputedInvoices, 'supply', 'attention'],
+                ['Overdue invoices', d.overdueInvoices, 'supply', 'alarm'],
+                ['Orders to approve', d.draftOrders, 'supply', ''],
+                ['Active freezes', d.activeFreezes, 'security', 'alarm'],
+              ] as [string, number, string, string][]
+            ).map(([label, n, to, tone]) => (
+              <a key={label} href={`#/${to}`} className={`tile ${n > 0 ? tone : ''}`}>
+                <b>{n}</b>
+                <span className="muted">{label}</span>
+              </a>
+            ))}
+          </div>
+        )}
+      </Loaded>
+      {steps.some(([, , done]) => !done) && (
+        <Panel title="Getting started">
+          <ul className="plain">
+            {steps.map(([label, to, done]) => (
+              <li key={label} className="row">
+                {done ? <Tag tone="good">Done</Tag> : <Tag>To do</Tag>}
+                {done ? <span className="muted">{label}</span> : <a href={`#/${to}`}>{label}</a>}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+      <Panel title="Latest payments and transfers" flush>
+        <Loaded from={recent} isEmpty={(d) => d.transactions.length === 0} empty="Nothing has been proposed yet.">
+          {(d) => (
+            <table>
+              <thead>
+                <tr>
+                  <th>Reference</th>
+                  <th>To</th>
+                  <th>Status</th>
+                  <th className="num">Amount</th>
+                  <th>Proposed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.transactions.map((t) => (
+                  <tr key={t.id}>
+                    <td>{t.reference}</td>
+                    <td>{t.beneficiary ?? t.destination}</td>
+                    <td>
+                      <Badge state={t.state} />
+                    </td>
+                    <td className="num">
+                      <Amount value={t.amount} />
+                    </td>
+                    <td className="muted">{when(t.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Loaded>
+      </Panel>
+    </Page>
+  );
+}
+
+export function Connections() {
+  const connection = useLoad<{ id: string; name: string; mode: string }>('/v1/payment-connection');
+  const planned: [string, string][] = [
+    ['Bitcoin', 'Planned next. You sign in your own wallet; SOLVEN never holds your keys.'],
+    ['Banks and payment companies', 'Needs an account with a provider that offers an API.'],
+    ['Other crypto wallets', 'Planned after Bitcoin, one network at a time.'],
+    ['Stocks and investments', 'Needs a brokerage account with API access.'],
+    ['Loans', 'Needs a lender that offers an API.'],
+    ['Market prices', 'Needs a data source whose terms allow it.'],
+  ];
+  return (
+    <Page title="Connections">
+      <Panel title="In use" flush>
+        <Loaded from={connection}>
+          {(c) => (
+            <table>
+              <tbody>
+                <tr>
+                  <td>{c.name}</td>
+                  <td>{c.mode === 'simulated' ? <Tag tone="warn">Simulated: no real money moves</Tag> : <Tag tone="info">{c.mode}</Tag>}</td>
+                </tr>
+              </tbody>
+            </table>
+          )}
+        </Loaded>
+      </Panel>
+      <Panel title="Not connected yet" flush>
+        <table>
+          <tbody>
+            {planned.map(([name, note]) => (
+              <tr key={name}>
+                <td>{name}</td>
+                <td className="muted">{note}</td>
+                <td>
+                  <Tag>Not built</Tag>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Panel>
+    </Page>
+  );
+}

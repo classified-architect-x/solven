@@ -9,6 +9,7 @@ SOLVEN is software you run yourself. The project receives no data from your inst
 | Email, display name | To identify people | Until removed by the operator |
 | Password hash, encrypted authenticator secret, recovery code hashes | To sign in | Until changed or turned off |
 | IP address and browser name for each session | So people can recognise their sessions | Not deleted automatically |
+| Recipients: name, country and encrypted account number | To pay them | Until removed by the operator |
 | Audit events, including the email of people invited | Accountability | Permanently, by design |
 | Security events with IP address | To detect abuse | Not deleted automatically |
 

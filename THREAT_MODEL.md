@@ -61,7 +61,7 @@ Reviewed with every change to authentication, permissions, cryptography, money m
 - **Attack surface:** Owners, admins, operators
 - **Security boundary:** Organisation roles; operator → database
 - **Potential impact:** Misuse of legitimate access
-- **Prevention:** Least-privilege roles; nobody can grant more than they hold; approvers differ from initiators (rule exists in the policy engine)
+- **Prevention:** Least-privilege roles; nobody can grant more than they hold; approvers differ from initiators, enforced by the policy engine and the database
 - **Detection:** Audit trail
 - **Recovery:** Remove the member; their open invitations are withdrawn automatically
 - **Residual risk:** The operator with the owner role can do anything to the database
@@ -148,13 +148,13 @@ Reviewed with every change to authentication, permissions, cryptography, money m
 
 ## 15. Duplicate transactions
 
-- **Attack surface:** Transaction submission (planned)
-- **Security boundary:** API → provider
+- **Attack surface:** Repeated or simultaneous requests, lost provider answers, duplicate invoices
+- **Security boundary:** Browser → API; API → provider
 - **Potential impact:** Paying twice
-- **Prevention:** The state machine has no automatic retry from an unknown outcome
-- **Detection:** Planned: reconciliation
-- **Recovery:** Planned: reversal entry
-- **Residual risk:** Transactions are not built yet
+- **Prevention:** Idempotency keys; one state change wins; the provider receives the same key every time; an unknown outcome is never resent; one open payment per invoice; one invoice number per supplier
+- **Detection:** Payments with no confirmed outcome are shown first on the overview
+- **Recovery:** Reconcile with the provider; correct with a new, opposite transaction
+- **Residual risk:** A real provider could ignore the key, so each one must be tested for this
 
 ## 16. Privilege escalation
 

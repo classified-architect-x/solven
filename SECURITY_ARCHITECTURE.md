@@ -25,7 +25,7 @@ This describes what the code does today. Anything planned is marked as such.
 - Access is denied unless granted. A route that does not declare who may call it stops the application from starting.
 - All organisation data is reached through one function, `inOrganisation`, which checks membership and permission in the database on every request.
 - Roles and permissions are defined in reviewed code: `packages/core/src/permissions.ts`.
-- Managing members, credentials, agents or the organisation, approving transactions and lifting a freeze all need a second factor entered in the last 10 minutes.
+- Managing members, credentials, recipients, limits, accounts or the organisation, approving or sending payments, and lifting a freeze all need a second factor entered in the last 10 minutes.
 - Nobody can grant a role carrying a permission they lack. Only owners can manage owners and admins. An organisation always keeps at least one owner, enforced by the database.
 
 ## Keeping organisations apart
@@ -45,7 +45,14 @@ Provider credentials and authenticator secrets use envelope encryption: AES-256-
 | Incident mode (both, and everyone signed out)      | Operator command                | Yes                   |
 | Freeze an organisation, provider, account or agent | Any role with `controls:freeze` | No                    |
 
-Freezing needs no second factor; unfreezing does. If the control state cannot be read, changes are refused. Nothing executes transactions yet, so freezes are recorded and reported now and will be enforced by the transaction engine when it exists.
+Freezing needs no second factor; unfreezing does. If the control state cannot be read, changes are refused. Freezes are checked when a payment is proposed and again just before it is carried out.
+
+## Moving money
+
+- SOLVEN never holds money or private keys. See [ADR 0006](docs/adr/0006-a-bridge-not-a-vault.md).
+- The only payment connection is a simulator. Real-money connections are refused in code. See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
+- The database itself refuses unbalanced entries, overdrafts, edits to posted entries, self-approval and skipped states, even if the application is wrong.
+- Changed bank details force a review by a second person for 72 hours.
 
 ## Records
 
