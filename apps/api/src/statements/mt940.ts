@@ -10,13 +10,17 @@ interface Field {
 /** SWIFT MT940. One file holds a message for each account and day, or for each page of one. */
 export function readMt940(text: string, ctx: ReadContext): Statement {
   const messages: Field[][] = [];
+  let ended = false;
   for (const line of text.split(/\r?\n|\r/)) {
     const m = /^(?:\{.*\})?:(\d{2}[A-Z]?):(.*)$/.exec(line);
     if (m) {
       if (m[1] === '20' || !messages.length) messages.push([]);
+      ended = false;
       messages.at(-1)?.push({ tag: m[1] as string, text: m[2] as string });
-    } else if (!/^-?\}|^-$|^\{/.test(line)) {
-      const field = messages.at(-1)?.at(-1);
+    } else if (/^-\s*$|^-?\}|^\{/.test(line)) ended = true;
+    else {
+      // Some banks put lines of their own between two messages.
+      const field = ended ? undefined : messages.at(-1)?.at(-1);
       if (field) field.text += `\n${line}`;
     }
   }
@@ -63,8 +67,8 @@ function readOne(fields: readonly Field[], ctx: ReadContext): Statement {
   };
 }
 
-// Value date, entry date, direction, funds code, amount, type, reference for us // the bank's reference
-const LINE = /^(\d{2})(\d{2})(\d{2})(?:(\d{2})(\d{2}))?(RC|RD|C|D)[A-Z]?(\d[\d,]*)(?:[A-Z][A-Z0-9]{3})?(.*?)(?:\/\/(.*))?$/;
+// Value date, entry date (some banks leave four spaces), direction, funds code, amount, type, reference for us // the bank's reference
+const LINE = /^(\d{2})(\d{2})(\d{2})(?:(\d{2})(\d{2})| {4})?(RC|RD|C|D)[A-Z]?(\d[\d,]*)(?:[A-Z][A-Z0-9]{3})?(.*?)(?:\/\/(.*))?$/;
 
 function lineOf(text: string, information: string, ctx: ReadContext): StatementLine {
   const [head = '', ...more] = text.split('\n');

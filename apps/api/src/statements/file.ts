@@ -43,6 +43,7 @@ export function formatOf(text: string): StatementFormat {
   if (/<(?:\w+:)?BkToCstmr(?:AcctRpt|DbtCdtNtfctn)[\s>]/.test(start))
     throw unreadable('This is a report for part of a day, not a statement. Download the statement (camt.053) instead.');
   if (/^:60[FM]:/m.test(start)) return 'mt940';
+  if (/^:(?:34F|13D?):/m.test(start)) throw unreadable('This is an MT942 report for part of a day, not a statement. Download the statement (MT940) instead.');
   if (/^\s*!(?:Type|Account|Option)/i.test(start)) throw unreadable(`This is a QIF file, which does not say which way round its dates are. ${ADVICE}`);
   if (/^\s*</.test(start)) throw unreadable(`This looks like a web page or another kind of XML file, not a statement. ${ADVICE}`);
   return 'csv';

@@ -24,7 +24,7 @@ Last full run: 2026-12-12, in Kali Linux (WSL) with Node 24.22 and PostgreSQL 18
 | Check | Result |
 |---|---|
 | Core tests | 112 passed, 0 failed |
-| API tests, against a real PostgreSQL | 350 passed, 0 failed |
+| API tests, against a real PostgreSQL | 351 passed, 0 failed |
 | Lint, type check, build | Passed |
 | `npm audit`; package signatures | 0 known vulnerabilities; verified |
 | Clean install from a fresh copy | Passed before Bitcoin, tracking and statements were added; not repeated since |
@@ -32,7 +32,8 @@ Last full run: 2026-12-12, in Kali Linux (WSL) with Node 24.22 and PostgreSQL 18
 | Bitcoin payments against a second, unrelated library | 25 of 25 agreed on addresses, amounts, fees, signatures and ids |
 | Reading the real networks | Both networks, a known wallet and a 2009 payment read correctly; two sources agreed; 40 recent transactions gave the right id |
 | Statement readers against damaged files | 80,000 randomly damaged files and 13 extreme ones: each read consistently or refused cleanly, after three faults were fixed |
-| Statement readers against 96 sample files from three unrelated open-source projects | No crash. 22 were read. The others were refused or asked about: mostly fragments, investment accounts, several accounts in one file, and numbers changed so that they no longer add up. The refusals were checked by kind, not one by one, and showed two habits of real banks listed below. The results were not compared with a second reader |
+| Statement readers against 96 sample files from three unrelated open-source projects | No crash. 24 were read. The others were refused or asked about: mostly fragments, investment accounts, several accounts in one file, and numbers changed so that they no longer add up. The refusals were checked by kind, not one by one |
+| OFX and MT940 readers against two unrelated readers | Same days and amounts in all 16 files that both could read. The others could not read 4 that SOLVEN can. camt.053 and CSV were not compared |
 | A statement of 20,000 lines with 6,000 matches | Imported in under 6 seconds |
 | Backup and restore drill | Passed with 42 tables, on a nearly empty database |
 | Deliberately removing protections, one at a time | 24 at first, 40 for Bitcoin, 25 for tracking and 94 for bank statements. A test fails for each. Eight were found to need a better test, one for tracking and seven for statements, and have it |
@@ -53,6 +54,7 @@ Last full run: 2026-12-12, in Kali Linux (WSL) with Node 24.22 and PostgreSQL 18
 - The same purchase in two file formats was counted twice when the second bank file gave it a later day.
 - Lines of zero, a file with a million open tags, and very large files made the reader fail or slow down.
 - The first design compared balances even when the first file had none to begin with.
+- Two habits of real banks made the MT940 reader refuse good files: spaces instead of a missing date, and the bank's own lines between messages. The sample files showed this.
 - Nine new routes were not yet covered by the test that keeps outsiders out. That test noticed. Another one now covers every table, including future ones.
 
 **Found and fixed while adding tracking:**
@@ -75,7 +77,6 @@ Last full run: 2026-12-12, in Kali Linux (WSL) with Node 24.22 and PostgreSQL 18
 11. There is no container image.
 12. Bitcoin has limits of its own, listed in [BITCOIN.md](BITCOIN.md), and bank statements in [BANK_STATEMENTS.md](BANK_STATEMENTS.md).
 13. No statement from a real bank has been imported yet, only made-up and published sample files.
-14. Some banks leave spaces for a missing date in MT940 files, or put lines of their own between messages. Those files are refused for now.
 
 ## Waiting on people
 

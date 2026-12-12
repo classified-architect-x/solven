@@ -103,6 +103,7 @@ describe('files', () => {
     refuse(Buffer.alloc(3 * 1024 * 1024 + 1, 65), /3 MB/);
     refuse(Buffer.from('abc\0def'), /not a text file/);
     refuse(Buffer.from('<!doctype html><html>'), /web page/);
+    refuse(Buffer.from(':20:X\n:25:1\n:34F:EUR0,\n:13D:2611031200+0200'), /part of a day/);
     refuse(Buffer.from('!Type:Bank\nD03/04/2026'), /QIF/);
     refuse(Buffer.from('<?xml version="1.0"?><Document><BkToCstmrAcctRpt>'), /part of a day/);
   });

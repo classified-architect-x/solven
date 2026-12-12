@@ -69,7 +69,6 @@ The lines, the period, the balances and the file's fingerprint (SHA-256). Not th
 ## Limits
 
 - **Tested with made-up files and published samples,** not yet with a file from a real bank. Please report a file that is read wrongly, with the names and amounts changed.
-- MT940 files that leave spaces for a missing date, or have lines of their own between messages, are refused for now. Choose another format if your bank offers one.
 - At most 3 MB and 20,000 lines in one file. Ordinary currencies only, not Bitcoin.
 - An account cannot go below zero in the ledger, so an overdrawn bank account cannot be recorded in full yet.
 - OFX files name only a closing balance, and some files none. SOLVEN then says that it cannot prove the file is complete.

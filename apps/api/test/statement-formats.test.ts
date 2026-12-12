@@ -130,6 +130,19 @@ describe('MT940', () => {
     expect(statement?.lines.map((l) => l.bankId)).toEqual(['PA1103-1', 'RE1104-2', undefined]);
   });
 
+  it('copes with two habits of real banks: spaces for a missing date, and lines between messages', () => {
+    const first = mt940([':61:261103    DD10,00NTRFNONREF//'], { from: 'C261103USD100,00', to: 'C261103USD90,00' })
+      .replaceAll('{1:F01BANKZAJJAXXX0000000000}{2:I940}{4:', 'BANKNL2A\r\n940\r\nBANKNL2A')
+      .replace('-}', '-');
+    const second = mt940([':61:261104    D5,NTRFNONREF'], { from: 'C261103USD90,00', to: 'C261104USD85,' }).replace(
+      '{1:F01BANKZAJJAXXX0000000000}{2:I940}{4:',
+      'BANKNL2A\r\n940\r\nBANKNL2A',
+    );
+    const { statement } = read(`${first}\r\n${second}`, { currency: 'USD' });
+    expect(statement).toMatchObject({ opening: 10000n, closing: { amount: 8500n }, checked: true });
+    expect(brief(statement?.lines)).toEqual(['2026-11-03 -1000 No description', '2026-11-04 -500 No description']);
+  });
+
   it('turns reversals the right way round', () => {
     const { statement } = read(mt940([':61:2611031103RD100,00NTRFNONREF', ':61:2611041104RC40,00NTRFNONREF'], { from: 'C261103ZAR0,', to: 'C261104ZAR60,00' }));
     expect(statement?.lines.map((l) => l.amount)).toEqual([10000n, -4000n]);
