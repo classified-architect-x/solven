@@ -1,0 +1,9 @@
+# Changes here affect money, permissions, secrets or tenant isolation.
+/packages/core/                  @classified-architect-x
+/apps/api/migrations/            @classified-architect-x
+/apps/api/src/auth/              @classified-architect-x
+/apps/api/src/organisations/     @classified-architect-x
+/apps/api/src/security/          @classified-architect-x
+/apps/api/src/operator.ts        @classified-architect-x
+/scripts/roles.sql               @classified-architect-x
+/.github/                        @classified-architect-x
