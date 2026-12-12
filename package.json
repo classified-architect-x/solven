@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=24.7"
   },
   "workspaces": [
     "packages/*",
@@ -14,16 +14,21 @@
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run build -w @solven/core && npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "test:unit": "npm run test -w @solven/core",
     "test:api": "npm run test -w @solven/api",
     "db:start": "bash scripts/dev-db.sh start",
     "db:stop": "bash scripts/dev-db.sh stop",
     "db:migrate": "npm run migrate -w @solven/api",
-    "dev": "npm run dev -w @solven/api"
+    "dev": "npm run dev -w @solven/api",
+    "lint": "biome ci .",
+    "format": "biome check --write .",
+    "operator": "npm run -s cli -w @solven/api --",
+    "drill": "bash scripts/restore-drill.sh"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@types/node": "24.19.5",
     "tsx": "4.23.15",
     "typescript": "7.0.2",
