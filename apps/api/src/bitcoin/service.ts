@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { money, type TransactionState, toDTO } from '@solven/core';
 import { audit, type RequestMeta } from '../audit.js';
 import type { Session } from '../auth/service.js';
-import { violatedConstraint } from '../db.js';
+import { type Tx, violatedConstraint } from '../db.js';
 import { AppError, notFound } from '../errors.js';
 import { balanceOf, lockAccounts } from '../ledger.js';
 import { type AccessDeps, inOrganisation } from '../organisations/access.js';
@@ -183,18 +183,25 @@ export class BitcoinService {
 
   /** Read the wallet's balance from the network. A snapshot for people; payments always read afresh. */
   async refresh(session: Session, orgId: string, id: string): Promise<void> {
-    const { network, wallet } = await this.#open(session, orgId, id);
+    await this.#open(session, orgId, id); // who may ask
+    await this.readWallet(orgId, id);
+  }
+
+  /** The same reading, for a wallet that SOLVEN claimed itself. Not reachable from outside. */
+  async readWallet(orgId: string, id: string): Promise<void> {
+    const { network, wallet } = await this.#deps.db.transaction({ orgId }, (tx) => this.#load(tx, orgId, id));
     const scan = await this.#chain(network).scan(wallet, AbortSignal.timeout(READ_LIMIT_MS));
-    await inOrganisation(this.#deps, session, orgId, 'ledger:read', (tx) =>
-      tx.query('update bitcoin_wallets set confirmed = $3, pending = $4, next_receive = $5, block_height = $6, refreshed_at = now() where org_id = $1 and id = $2', [
-        orgId,
-        id,
-        scan.confirmed.toString(),
-        scan.pending.toString(),
-        scan.nextReceive,
-        scan.height,
-      ]),
+    await this.#deps.db.transaction({ orgId }, (tx) =>
+      tx.query(
+        `update bitcoin_wallets set confirmed = $3, pending = $4, next_receive = $5, block_height = $6, refreshed_at = now(), next_refresh_at = now() + interval '30 minutes'
+         where org_id = $1 and id = $2`,
+        [orgId, id, scan.confirmed.toString(), scan.pending.toString(), scan.nextReceive, scan.height],
+      ),
     );
+  }
+
+  connectedNetworks(): BitcoinNetworkId[] {
+    return [...this.#chains.keys()];
   }
 
   /** The next unused address of the wallet, worked out from its public key. */
@@ -261,6 +268,7 @@ export class BitcoinService {
         'update bitcoin_payments set signed_tx = $3, broadcast_at = coalesce(broadcast_at, now()), broadcast_by = coalesce(broadcast_by, $4) where org_id = $1 and transaction_id = $2',
         [orgId, transactionId, checked, session.userId],
       );
+      await tx.query(`update transactions set next_check_at = now() + interval '1 minute' where id = $1`, [transactionId]);
       await audit(tx, meta, { orgId, userId: session.userId, action: 'bitcoin.payment_sent', targetType: 'transaction', targetId: transactionId, detail: { txid: p.txid } });
       return { raw: checked, network: p.network };
     });
@@ -305,16 +313,18 @@ export class BitcoinService {
     return chain;
   }
 
-  async #open(session: Session, orgId: string, id: string) {
-    return inOrganisation(this.#deps, session, orgId, 'ledger:read', async (tx) => {
-      const { rows } = await tx.query<{ network: BitcoinNetworkId; descriptor_envelope: string; next_receive: number | null }>(
-        `select network, descriptor_envelope, next_receive from bitcoin_wallets where org_id = $1 and id = $2 and status = 'active'`,
-        [orgId, id],
-      );
-      const w = rows[0];
-      if (!w) throw notFound('Wallet');
-      const descriptor = open(this.#keyring, w.descriptor_envelope, secretContext.bitcoinWallet(orgId, id));
-      return { network: w.network, wallet: parseDescriptor(BITCOIN_NETWORKS[w.network], descriptor), nextReceive: w.next_receive };
-    });
+  #open(session: Session, orgId: string, id: string) {
+    return inOrganisation(this.#deps, session, orgId, 'ledger:read', (tx) => this.#load(tx, orgId, id));
+  }
+
+  async #load(tx: Tx, orgId: string, id: string) {
+    const { rows } = await tx.query<{ network: BitcoinNetworkId; descriptor_envelope: string; next_receive: number | null }>(
+      `select network, descriptor_envelope, next_receive from bitcoin_wallets where org_id = $1 and id = $2 and status = 'active'`,
+      [orgId, id],
+    );
+    const w = rows[0];
+    if (!w) throw notFound('Wallet');
+    const descriptor = open(this.#keyring, w.descriptor_envelope, secretContext.bitcoinWallet(orgId, id));
+    return { network: w.network, wallet: parseDescriptor(BITCOIN_NETWORKS[w.network], descriptor), nextReceive: w.next_receive };
   }
 }

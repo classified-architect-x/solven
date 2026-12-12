@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RawServerDefault } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { AlertService } from '../alerts.js';
 import type { RequestMeta } from '../audit.js';
 import type { AuthService, IssuedSession, Session } from '../auth/service.js';
 import type { BitcoinService } from '../bitcoin/service.js';
@@ -14,6 +15,7 @@ import type { OrganisationService } from '../organisations/service.js';
 import type { PaymentService } from '../payments/service.js';
 import type { PaymentSettings } from '../payments/settings.js';
 import type { SupplyService } from '../supply.js';
+import type { Tracker } from '../tracker.js';
 
 /**
  * Who may call a route:
@@ -29,6 +31,9 @@ declare module 'fastify' {
     access?: RouteAccess;
     /** Keeps working in read-only emergency mode. */
     allowInReadOnly?: boolean;
+  }
+  interface FastifyInstance {
+    tracker: Tracker;
   }
   interface FastifyRequest {
     session: Session | null;
@@ -49,6 +54,7 @@ export interface Services {
   readonly payments: PaymentService;
   readonly supply: SupplyService;
   readonly bitcoin: BitcoinService;
+  readonly alerts: AlertService;
   /** Sign-in style routes: requests per minute from one address. */
   readonly signInRateLimit: number;
   /** Routes that make SOLVEN ask services outside it: requests per minute from one address. */

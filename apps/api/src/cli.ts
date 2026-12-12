@@ -1,5 +1,7 @@
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
+import { AlertSender } from './alert-sender.js';
+import { loadConfig } from './config.js';
 import { migrate } from './migrate.js';
 import { Operator } from './operator.js';
 import { loadKeyring } from './security/envelope.js';
@@ -17,6 +19,7 @@ const HELP = `SOLVEN operator commands
   user-enable  --email a@b.c --reason "..." enable it again
   rewrap-secrets                            re-encrypt stored secrets under the active keyring key
   verify-audit                              check every audit chain
+  test-alert                                send a test message to ALERT_URL
 
 These need MIGRATION_DATABASE_URL, the owner connection. The API never uses it.`;
 
@@ -51,6 +54,13 @@ async function run(): Promise<number> {
     if (!value) throw new Error(`--${name} is required for ${command}.`);
     return value;
   };
+  if (command === 'test-alert') {
+    const { alertUrl } = loadConfig(process.env);
+    if (!alertUrl) throw new Error('ALERT_URL is not set, so alerts are shown only inside SOLVEN. See ALERTS.md.');
+    await new AlertSender(alertUrl).send('This is a test. Alerts from SOLVEN will arrive here.', false);
+    console.log('Sent. Check that it arrived.');
+    return 0;
+  }
   const url = process.env.MIGRATION_DATABASE_URL;
   if (!url) throw new Error('MIGRATION_DATABASE_URL is not set.');
 

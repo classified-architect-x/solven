@@ -76,7 +76,21 @@ describe('wallet descriptors', () => {
       expect(looksSecret(text)).toBe(true);
       expect(codeOf(() => parseDescriptor(signet, text))).toBe('PRIVATE_KEY_REFUSED');
     }
+    // Single keys, from the official examples in BIP 380.
+    for (const key of ['5KYZdUEo39z3FPrtuX2QbbwGnNP5zTd7yyr2SC1j299sBCnWjss', 'L4rK1yDtCWekvXuE6oXD9jCYfFNV2cWRpVuPLBcCU2z8TrisoyY1']) {
+      for (const text of [key, `wpkh(${key})#00000000`]) expect(looksSecret(text)).toBe(true);
+    }
+  });
+
+  it('never takes a public wallet for a private one, whatever letters happen to be in it', () => {
     expect(looksSecret(owner.descriptor)).toBe(false);
+    const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+    const some = (n: number) => Array.from(randomBytes(n), (b) => alphabet[b % 58]).join('');
+    const around = (middle: string) => `wpkh([73c5da0a/84h/1h/0h]tpub${some(40)}${middle}${some(67 - middle.length)}/<0;1>/*)#lxek0ef2`;
+    for (const unlucky of ['xprv', 'tprv', 'aPRv', 'Zprv', 'KPrV']) expect(looksSecret(around(unlucky)), unlucky).toBe(false);
+    let alarms = 0;
+    for (let i = 0; i < 20_000; i++) if (looksSecret(around(''))) alarms++;
+    expect(alarms).toBe(0);
   });
 });
 

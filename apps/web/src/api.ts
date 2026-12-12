@@ -94,6 +94,8 @@ export interface Transaction {
   providerMode: string;
   providerReference: string | null;
   outcomeNote: string | null;
+  lastCheckedAt: string | null;
+  lastAnswer: string | null;
   initiatedBy: { id: string; name: string };
   reviewedBy: string | null;
   source: string;
@@ -105,6 +107,10 @@ export interface Transaction {
   createdAt: string;
   executedAt: string | null;
   finishedAt: string | null;
+}
+export interface Alerts {
+  alerts: { id: string; severity: 'info' | 'warning' | 'critical'; message: string; link: string; openedAt: string; canDismiss: boolean }[];
+  tracking: { state: 'on' | 'late' | 'paused' | 'off'; lastRunAt: string | null; sendingFailedSince: string | null };
 }
 export interface BitcoinNetwork {
   id: string;

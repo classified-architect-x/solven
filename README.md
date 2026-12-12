@@ -12,6 +12,7 @@ Open-source financial infrastructure: a bridge between the accounts, wallets and
 | Payments and transfers: rules, limits, separate approvers, reconciliation | Working and tested, with a simulator |
 | Bitcoin: view wallets and the network | Working and tested, for real Bitcoin and the test network |
 | Bitcoin: pay by signing in your own wallet | Working and tested, **test coins only** |
+| Automatic tracking of open payments, with alerts | Working and tested |
 | Supply chain: purchase orders, deliveries, three-way invoice matching | Working and tested |
 | Accounts, sessions, two-step verification | Working and tested |
 | Organisations, roles, invitations, tenant isolation | Working and tested |
@@ -49,7 +50,7 @@ scripts         local database, database roles, backup drill
 ## Documentation
 
 - **Build and contribute:** [DEVELOPMENT.md](DEVELOPMENT.md), [CONTRIBUTING.md](CONTRIBUTING.md), [ARCHITECTURE.md](ARCHITECTURE.md), [DATA_MODEL.md](DATA_MODEL.md), [API_DOCUMENTATION.md](API_DOCUMENTATION.md)
-- **Run:** [DEPLOYMENT.md](DEPLOYMENT.md), [BITCOIN.md](BITCOIN.md), [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md), [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md), [PRIVACY.md](PRIVACY.md)
+- **Run:** [DEPLOYMENT.md](DEPLOYMENT.md), [BITCOIN.md](BITCOIN.md), [ALERTS.md](ALERTS.md), [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md), [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md), [PRIVACY.md](PRIVACY.md)
 - **Security:** [SECURITY.md](SECURITY.md), [SECURITY_ARCHITECTURE.md](SECURITY_ARCHITECTURE.md), [THREAT_MODEL.md](THREAT_MODEL.md)
 
 ## Licence

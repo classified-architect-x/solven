@@ -21,7 +21,9 @@ interface Wallet {
 const Kind = ({ network }: { network: string }) => (network === 'mainnet' ? <Tag tone="info">Real bitcoin: view only</Tag> : <Tag tone="warn">Test coins, no value</Tag>);
 
 /** Caught here as well as on the server, so that a key pasted by mistake never leaves this page. */
-const holdsPrivateKey = (text: string) => /[a-z]prv[1-9A-HJ-NP-Za-km-z]{20,}/i.test(text) || /^\s*(?:[a-z]{3,8}\s+){11,}[a-z]{3,8}\s*$/i.test(text);
+const holdsPrivateKey = (text: string) =>
+  /(?<![1-9A-HJ-NP-Za-km-z])(?:[xyztuvYZUV]prv[1-9A-HJ-NP-Za-km-z]{20,}|[59KLc][1-9A-HJ-NP-Za-km-z]{50,51}(?![1-9A-HJ-NP-Za-km-z]))/.test(text) ||
+  /^\s*(?:[a-z]{3,8}\s+){11,}[a-z]{3,8}\s*$/i.test(text);
 
 export function Bitcoin() {
   const { url } = useApp();

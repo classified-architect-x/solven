@@ -26,8 +26,9 @@ export const FeeLimit = () => (
 
 export function Transactions() {
   const { url } = useApp();
-  const list = useLoad<{ transactions: Transaction[] }>(`${url}/transactions`);
-  const [open, setOpen] = useState('');
+  const list = useLoad<{ transactions: Transaction[] }>(`${url}/transactions`, 60_000);
+  // An alert can link straight to one payment: #/transactions/<id>
+  const [open, setOpen] = useState(() => location.hash.split('/')[2] ?? '');
   const [creating, setCreating] = useState(false);
   return (
     <Page
@@ -100,6 +101,7 @@ export function Transactions() {
           id={open}
           onClose={() => {
             setOpen('');
+            history.replaceState(null, '', '#/transactions');
             void list.reload();
           }}
         />
@@ -187,7 +189,8 @@ function NewTransaction({ onClose, onDone }: { onClose: () => void; onDone: (id:
 
 function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   const { url, me } = useApp();
-  const detail = useLoad<TransactionDetail>(`${url}/transactions/${id}`);
+  // SOLVEN may finish the payment while someone is looking at it.
+  const detail = useLoad<TransactionDetail>(`${url}/transactions/${id}`, 20_000);
   const [asking, setAsking] = useState('');
   const [note, setNote] = useState('');
   const act = (action: string) => async (v: Record<string, string>) => {
@@ -247,6 +250,11 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
               </div>
               {t.state === 'OUTCOME_UNKNOWN' && (
                 <p className="strip bad">The provider did not confirm this payment. It may or may not have gone through, so do not pay it again. Ask the provider first.</p>
+              )}
+              {['EXECUTING', 'OUTCOME_UNKNOWN'].includes(t.state) && t.lastCheckedAt && !note && (
+                <p className="muted small">
+                  Checked {when(t.lastCheckedAt)}: {t.lastAnswer ?? 'no answer.'}
+                </p>
               )}
               {t.state === 'FAILED' && t.outcomeNote && <p className="strip bad">{t.outcomeNote}</p>}
               {note && (

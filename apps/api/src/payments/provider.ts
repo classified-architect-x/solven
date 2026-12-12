@@ -24,7 +24,13 @@ export interface PaymentInstruction {
 
 export type SubmitResult =
   | { readonly status: 'settled'; readonly reference: string /** What was actually paid in network fees. */; readonly fee?: bigint }
-  | { readonly status: 'accepted'; readonly reference: string /** What it is waiting for, in plain words. */; readonly note?: string }
+  | {
+      readonly status: 'accepted';
+      readonly reference: string /** What it is waiting for, in plain words. */;
+      readonly note?: string;
+      /** False while the payment waits for a person and has not reached the provider. */
+      readonly underWay?: boolean;
+    }
   | { readonly status: 'failed'; readonly reason: string };
 
 export type LookupResult = SubmitResult | { readonly status: 'not_found' };

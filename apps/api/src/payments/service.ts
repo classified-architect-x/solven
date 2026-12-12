@@ -13,6 +13,7 @@ import {
   type TransactionState,
   toDTO,
 } from '@solven/core';
+import { raiseAlert } from '../alerts.js';
 import { audit, type ErrorLog, type RequestMeta } from '../audit.js';
 import type { Session } from '../auth/service.js';
 import { type Tx, violatedConstraint } from '../db.js';
@@ -28,6 +29,8 @@ import { listTransactions, transactionDetail } from './views.js';
 const PROVIDER_TIMEOUT_MS = 15_000;
 /** Long enough that a request still in flight cannot be mistaken for a lost one. */
 const STUCK_AFTER_MS = 60_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
 export interface Proposal {
   readonly kind: TransactionKind;
@@ -47,7 +50,7 @@ type Stamp = 'reviewed_at' | 'authorised_at' | 'executed_at' | 'finished_at';
 type Extra = Partial<Record<'required_approvals' | 'reviewed_by' | 'provider_reference' | 'outcome_note' | 'fee_paid', string | number>> & { stamp?: Stamp };
 
 const COLUMNS = `id, kind, source_account_id, destination_account_id, beneficiary_id, amount::text, currency, reference, provider, provider_mode, request_fingerprint,
-  fee_limit::text, fee_account_id, beneficiary_version, initiated_by, state, required_approvals, reviewed_by, executed_at, provider_reference`;
+  fee_limit::text, fee_account_id, beneficiary_version, accepted_at, initiated_by, state, required_approvals, reviewed_by, executed_at, provider_reference`;
 const wrongState = (message: string) => new AppError(409, 'WRONG_STATE', message);
 const actorOf = (m: Member) => ({ kind: 'user' as const, id: m.userId, permissions: m.permissions });
 
@@ -223,7 +226,7 @@ export class PaymentService {
       this.#log.error({ transactionId: id, provider: provider.id, reason: (err as Error).message }, 'payment outcome is unknown');
       outcome = { status: 'unknown', reason: 'The provider did not give a clear answer.' };
     }
-    return { state: await this.#record(session, orgId, id, outcome, meta) };
+    return { state: await this.#record(session.userId, orgId, id, outcome, meta) };
   }
 
   /** Ask the provider what really happened. Never sends anything. */
@@ -243,20 +246,39 @@ export class PaymentService {
       this.#log.error({ transactionId: id, provider: t.provider, reason: (err as Error).message }, 'payment look-up failed');
       throw new AppError(503, 'PROVIDER_UNAVAILABLE', 'The provider could not be reached. The outcome is still unknown, so do not pay this again.');
     }
-    if (answer.status === 'not_found') {
-      const age = Date.now() - (t.executed_at?.getTime() ?? Date.now());
-      if (age < provider.absenceIsFinalAfterMs || (t.state === 'EXECUTING' && age < STUCK_AFTER_MS)) {
-        return { state: t.state, answer: 'The provider has no record of it yet. It is too soon to be sure, so nothing was changed.' };
-      }
-      const state = await this.#record(session, orgId, id, { status: 'failed', reason: 'The provider confirmed it never received this payment.' }, meta);
-      return { state, answer: 'The provider never received it. No money moved.' };
+    return this.#conclude(session.userId, orgId, t, provider, answer, meta);
+  }
+
+  /**
+   * The same question, asked by SOLVEN itself for a payment it claimed. It uses
+   * the same evidence and the same rules, and nobody can trigger it from outside.
+   */
+  async follow(orgId: string, id: string, meta: RequestMeta): Promise<void> {
+    const t = await this.#deps.db.transaction({ orgId }, (tx) => this.#lock(tx, orgId, id));
+    if (t.state !== 'EXECUTING' && t.state !== 'OUTCOME_UNKNOWN') return;
+    const provider = this.#connections.find(t.provider);
+    let answer: LookupResult;
+    try {
+      if (!provider) throw new Error('its connection is not configured');
+      answer = await withTimeout((signal) => provider.lookup(t.id, orgId, signal), provider.timeoutMs);
+    } catch (err) {
+      this.#log.error({ transactionId: id, provider: t.provider, reason: (err as Error).message }, 'payment look-up failed');
+      await this.#deps.db.transaction({ orgId }, (tx) =>
+        tx.query(`update transactions set check_failing_since = coalesce(check_failing_since, now()), next_check_at = now() + interval '5 minutes' where id = $1`, [id]),
+      );
+      return;
     }
-    const meaning = {
-      settled: 'Confirmed. The payment is now in the ledger.',
-      failed: 'The provider confirmed that no money moved.',
-      accepted: 'The provider has accepted it but not finished yet.',
-    };
-    return { state: await this.#record(session, orgId, id, answer, meta), answer: answer.status === 'accepted' && answer.note ? answer.note : meaning[answer.status] };
+    try {
+      await this.#conclude(null, orgId, t, provider as PaymentProvider, answer, meta);
+    } catch (err) {
+      if (!(err instanceof AppError)) throw err;
+      // The provider is sure, but the ledger refuses. Only a person can sort that out.
+      this.#log.error({ transactionId: id, code: err.code }, 'a confirmed payment could not be recorded');
+      await this.#deps.db.transaction({ orgId }, async (tx) => {
+        await raiseAlert(tx, orgId, 'payment_not_recorded', id, { reason: err.message });
+        await tx.query(`update transactions set next_check_at = now() + interval '1 hour', last_checked_at = now() where id = $1`, [id]);
+      });
+    }
   }
 
   /**
@@ -290,6 +312,37 @@ export class PaymentService {
   }
 
   // -- internals ---------------------------------------------------------------
+
+  /** Turn a provider's answer into a state, by the same rules whoever asked. `by` is null for SOLVEN itself. */
+  async #conclude(by: string | null, orgId: string, t: TransactionRow, provider: PaymentProvider, answer: LookupResult, meta: RequestMeta): Promise<Result & { answer: string }> {
+    const said = async (text: string, underWay: boolean) => {
+      const age = Date.now() - (t.accepted_at ?? t.executed_at ?? new Date()).getTime();
+      const minutes = underWay && age < DAY ? 3 : age < HOUR ? 2 : age < DAY ? 10 : 60;
+      await this.#deps.db.transaction({ orgId }, (tx) =>
+        tx.query(
+          `update transactions set last_checked_at = now(), last_answer = $2, check_failing_since = null, next_check_at = now() + make_interval(mins => $3),
+             accepted_at = case when $4 then coalesce(accepted_at, now()) else accepted_at end where id = $1`,
+          [t.id, text.slice(0, 500), minutes, underWay],
+        ),
+      );
+    };
+    if (answer.status === 'not_found') {
+      const age = Date.now() - (t.executed_at?.getTime() ?? Date.now());
+      if (age < provider.absenceIsFinalAfterMs || (t.state === 'EXECUTING' && age < STUCK_AFTER_MS)) {
+        const text = 'The provider has no record of it yet. It is too soon to be sure, so nothing was changed.';
+        await said(text, false);
+        return { state: t.state, answer: text };
+      }
+      const state = await this.#record(by, orgId, t.id, { status: 'failed', reason: 'The provider confirmed it never received this payment.' }, meta);
+      return { state, answer: 'The provider never received it. No money moved.' };
+    }
+    const state = await this.#record(by, orgId, t.id, answer, meta);
+    if (answer.status === 'settled') return { state, answer: 'Confirmed. The payment is now in the ledger.' };
+    if (answer.status === 'failed') return { state, answer: answer.reason };
+    const text = answer.note ?? 'The provider has accepted it but not finished yet.';
+    await said(text, answer.underWay ?? true);
+    return { state, answer: text };
+  }
 
   /** Let the connection gather what it needs. Changes nothing: a refusal here leaves the payment approved. */
   async #prepare(session: Session, orgId: string, id: string): Promise<((signal: AbortSignal) => Promise<SubmitResult>) | null> {
@@ -336,6 +389,7 @@ export class PaymentService {
       const result = await evaluate(tx, orgId, t, 'execution', approvals.rowCount ?? 0);
       if (result.decision !== 'APPROVED_BY_POLICY') return { refused: failedChecks(result) };
       await this.#move(tx, orgId, id, 'EXECUTING', session.userId, 'Execution started', { stamp: 'executed_at' });
+      await tx.query(`update transactions set next_check_at = now() + interval '1 minute' where id = $1`, [id]);
       await audit(tx, meta, {
         orgId,
         userId: session.userId,
@@ -360,13 +414,13 @@ export class PaymentService {
   }
 
   /** Write down an outcome. The ledger changes only when the provider confirmed the money moved. */
-  async #record(session: Session, orgId: string, id: string, outcome: Outcome, meta: RequestMeta): Promise<TransactionState> {
+  async #record(by: string | null, orgId: string, id: string, outcome: Outcome, meta: RequestMeta): Promise<TransactionState> {
     return this.#deps.db
-      .transaction({ userId: session.userId, orgId }, async (tx) => {
+      .transaction({ orgId, ...(by ? { userId: by } : {}) }, async (tx) => {
         const t = await this.#lock(tx, orgId, id);
         if (t.state !== 'EXECUTING' && t.state !== 'OUTCOME_UNKNOWN') return t.state; // someone else recorded it first
         const note = (action: string, detail: Record<string, unknown>) =>
-          audit(tx, meta, { orgId, userId: session.userId, action, targetType: 'transaction', targetId: id, detail });
+          audit(tx, meta, { orgId, userId: by ?? undefined, action, targetType: 'transaction', targetId: id, detail });
         switch (outcome.status) {
           case 'settled': {
             const fee = t.fee_account_id && outcome.fee ? { accountId: t.fee_account_id, amount: outcome.fee } : undefined;
@@ -379,14 +433,16 @@ export class PaymentService {
               currency: t.currency,
               ...(fee ? { fee } : {}),
             });
-            await insertEntry(tx, { orgId, kind: 'payment', description: t.reference, postedBy: session.userId, transactionId: id, lines });
+            await insertEntry(tx, { orgId, kind: 'payment', description: t.reference, postedBy: by, transactionId: id, lines });
+            if (!by) await raiseAlert(tx, orgId, 'payment_confirmed', id);
             await note('transaction.settled', { providerReference: outcome.reference, ...(fee ? { fee: fee.amount.toString() } : {}) });
             const extra = { provider_reference: outcome.reference, ...(fee ? { fee_paid: fee.amount.toString() } : {}), stamp: 'finished_at' as const };
-            return (await this.#move(tx, orgId, id, 'SETTLED', session.userId, 'Confirmed by the provider', extra)).state;
+            return (await this.#move(tx, orgId, id, 'SETTLED', by, 'Confirmed by the provider', extra)).state;
           }
           case 'failed':
+            if (!by) await raiseAlert(tx, orgId, 'payment_failed', id);
             await note('transaction.failed', { reason: outcome.reason });
-            return (await this.#move(tx, orgId, id, 'FAILED', session.userId, outcome.reason, { outcome_note: outcome.reason, stamp: 'finished_at' })).state;
+            return (await this.#move(tx, orgId, id, 'FAILED', by, outcome.reason, { outcome_note: outcome.reason, stamp: 'finished_at' })).state;
           case 'accepted':
             await tx.query('update transactions set provider_reference = $3 where org_id = $1 and id = $2', [orgId, id, outcome.reference]);
             return t.state;
@@ -394,7 +450,7 @@ export class PaymentService {
             if (t.state !== 'EXECUTING') return t.state;
             const reason = outcome.status === 'unknown' ? outcome.reason : 'The provider has no record of it yet.';
             await note('transaction.outcome_unknown', { reason });
-            return (await this.#move(tx, orgId, id, 'OUTCOME_UNKNOWN', session.userId, reason, { outcome_note: reason })).state;
+            return (await this.#move(tx, orgId, id, 'OUTCOME_UNKNOWN', by, reason, { outcome_note: reason })).state;
           }
         }
       })
@@ -483,7 +539,7 @@ export class PaymentService {
     return (await this.#move(tx, orgId, t.id, to, actorId, reason, { required_approvals: result.requiredApprovals, ...(stamp ? { stamp } : {}) })).state;
   }
 
-  async #event(tx: Tx, orgId: string, id: string, to: TransactionState, actorId: string, reason: string): Promise<void> {
+  async #event(tx: Tx, orgId: string, id: string, to: TransactionState, actorId: string | null, reason: string): Promise<void> {
     await tx.query('insert into transaction_events (org_id, transaction_id, to_state, actor_id, reason) values ($1, $2, $3, $4, $5)', [
       orgId,
       id,
@@ -493,7 +549,7 @@ export class PaymentService {
     ]);
   }
 
-  async #move(tx: Tx, orgId: string, id: string, to: TransactionState, actorId: string, reason: string, extra: Extra = {}): Promise<Result> {
+  async #move(tx: Tx, orgId: string, id: string, to: TransactionState, actorId: string | null, reason: string, extra: Extra = {}): Promise<Result> {
     const { stamp, ...values } = extra;
     const columns = Object.keys(values) as (keyof typeof values)[]; // names come from the Extra type, never from a request
     const sets = ['state = $3', ...columns.map((c, i) => `${c} = $${i + 4}`), ...(stamp ? [`${stamp} = now()`] : [])];

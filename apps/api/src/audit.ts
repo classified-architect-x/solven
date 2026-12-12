@@ -10,7 +10,8 @@ export interface RequestMeta {
 export interface AuditEntry {
   /** Absent for account-level events, which go on the platform chain. */
   readonly orgId?: string;
-  readonly userId: string;
+  /** Absent when SOLVEN did it by itself, as when following up a payment. */
+  readonly userId?: string | undefined;
   readonly action: string;
   readonly targetType?: string;
   readonly targetId?: string;
@@ -24,8 +25,8 @@ export interface AuditEntry {
 export async function audit(tx: Tx, meta: RequestMeta, e: AuditEntry): Promise<void> {
   await tx.query(
     `insert into audit_events (org_id, actor_type, actor_id, action, target_type, target_id, detail, request_id)
-     values ($1, 'user', $2, $3, $4, $5, $6, $7)`,
-    [e.orgId ?? null, e.userId, e.action, e.targetType ?? null, e.targetId ?? null, JSON.stringify(e.detail ?? {}), meta.requestId],
+     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [e.orgId ?? null, e.userId ? 'user' : 'system', e.userId ?? 'solven', e.action, e.targetType ?? null, e.targetId ?? null, JSON.stringify(e.detail ?? {}), meta.requestId],
   );
 }
 

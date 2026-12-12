@@ -76,6 +76,8 @@ The rest are under `/v1/organisations/{orgId}`. † needs a code entered in the 
 | `POST /transactions/{id}/bitcoin/withdraw` | End a prepared payment that nobody received | `transactions:execute` and `transactions:reconcile` † |
 | `GET /bitcoin/wallets`, `POST …/{id}/refresh`, `GET …/{id}/receive` | Balances, read again, next address | `ledger:read` |
 | `POST /bitcoin/wallets`, `POST …/{id}/archive` | Link, unlink | `wallets:manage` † |
+| `GET /alerts` | What needs attention, and whether tracking runs | `org:read`, then each alert's own |
+| `POST /alerts/{id}/dismiss` | Mark as seen; † for urgent ones | `alerts:manage` |
 | `GET /supply` | Orders and invoices | `supply:read` |
 | `POST /supply/orders`, `…/{id}/deliveries`, `…/{id}/invoices`, `/supply/invoices/{id}/match`, `/cancel` | Run purchasing | `supply:manage` |
 | `POST /supply/orders/{id}/decision` | Approve or cancel an order | `supply:approve` † |

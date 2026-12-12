@@ -255,6 +255,8 @@ function transactionRoutes(app: App, { payments }: Services): void {
     providerMode: z.enum(['internal', 'simulated', 'sandbox', 'live']).describe('Only "live" ever means real money'),
     providerReference: z.string().nullable(),
     outcomeNote: z.string().nullable(),
+    lastCheckedAt: Timestamp.nullable().describe('When the provider or network was last asked'),
+    lastAnswer: z.string().nullable(),
     initiatedBy: z.object({ id: z.uuid(), name: z.string() }),
     reviewedBy: z.string().nullable(),
     source: z.string(),

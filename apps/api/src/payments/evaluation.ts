@@ -36,6 +36,7 @@ export interface TransactionRow {
   required_approvals: number;
   reviewed_by: string | null;
   executed_at: Date | null;
+  accepted_at: Date | null;
   provider_reference: string | null;
 }
 

@@ -98,13 +98,15 @@ export class BitcoinProvider implements PaymentProvider {
     if (!found) return { status: 'not_found' };
     const { payment: p, coins, linked } = found;
     if (p.withdrawn_at) return { status: 'failed', reason: 'Withdrawn before it was given out for signing, so it can never be sent.' };
-    const waiting = (note: string): LookupResult => ({ status: 'accepted', reference: p.txid, note });
+    const waiting = (note: string, underWay = false): LookupResult => ({ status: 'accepted', reference: p.txid, note, underWay });
     const needed = this.#chain.network.confirmations;
+    // It never left SOLVEN, so the network has nothing to tell.
+    if (!p.released_at) return waiting('Prepared. It has not been given out for signing yet.');
 
     const status = await this.#chain.status(p.txid, signal);
     if (status.state === 'confirmed' && status.confirmations >= needed) return { status: 'settled', reference: p.txid, fee: BigInt(p.fee) };
-    if (status.state === 'confirmed') return waiting(`In a block, with ${status.confirmations} of ${needed} confirmations. Check again in a while.`);
-    if (status.state === 'pending') return waiting('The network has seen it, but it is not in a block yet. Check again in a while.');
+    if (status.state === 'confirmed') return waiting(`In a block, with ${status.confirmations} of ${needed} confirmations.`, true);
+    if (status.state === 'pending') return waiting('The network has seen it, but it is not in a block yet.', true);
 
     // Nobody knows this transaction. If its coins were spent by another one that
     // is final, this one can never happen. Until then, a signed copy still could.
@@ -118,8 +120,7 @@ export class BitcoinProvider implements PaymentProvider {
       return this.#replacedBy(seen.transaction, linked.wallet, p.recipient_address, BigInt(p.amount));
     }
     if (p.broadcast_at) return waiting('It was handed to the network, but the network does not show it yet. Nothing is lost: sending the same signed payment again is safe.');
-    if (p.released_at) return waiting('Waiting for you to sign it in your wallet and send it.');
-    return waiting('Prepared. It has not been given out for signing yet.');
+    return waiting('Waiting for you to sign it in your wallet and send it.');
   }
 
   /**

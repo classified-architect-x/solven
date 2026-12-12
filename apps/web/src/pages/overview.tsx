@@ -1,5 +1,5 @@
 import type { Transaction } from '../api';
-import { Amount, Badge, Loaded, Page, Panel, stateOf, Tag, useApp, useLoad, when } from '../ui';
+import { Amount, Badge, Loaded, Page, Panel, stateOf, Tag, useAlerts, useApp, useLoad, when } from '../ui';
 
 type Counts = Record<
   | 'awaitingApproval'
@@ -23,6 +23,7 @@ export function Overview() {
   const counts = useLoad<Counts>(`${url}/overview`);
   const recent = useLoad<{ transactions: Transaction[] }>(`${url}/transactions?limit=8`);
   const c = counts.data;
+  const alerts = useAlerts().data?.alerts;
   const steps: [string, string, boolean][] = c
     ? [
         ['Turn on two-step verification', 'settings', me.mfaEnabled],
@@ -33,6 +34,11 @@ export function Overview() {
     : [];
   return (
     <Page title="Overview">
+      {alerts && alerts.length > 0 && (
+        <p className={`strip ${alerts.some((a) => a.severity === 'critical') ? 'bad' : ''}`}>
+          {alerts.length === 1 ? alerts[0]?.message : `${alerts.length} things need your attention.`} <a href="#/alerts">Open alerts</a>
+        </p>
+      )}
       {c && c.unresolved > 0 && (
         <p className="strip bad">
           {c.unresolved} payment{c.unresolved > 1 ? 's have' : ' has'} no confirmed outcome. Check with the provider before paying again. <a href="#/transactions">Open payments</a>

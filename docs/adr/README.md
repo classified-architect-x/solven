@@ -11,3 +11,4 @@ Short records of decisions that are costly to reverse. Add a new one rather than
 | [0005](0005-passwords-and-secrets.md) | Use Node's built-in cryptography | Accepted |
 | [0006](0006-a-bridge-not-a-vault.md) | SOLVEN is a bridge, not a vault | Accepted |
 | [0007](0007-bitcoin-signed-elsewhere.md) | Bitcoin payments are signed in the owner's wallet | Accepted |
+| [0008](0008-follow-up-without-a-person.md) | SOLVEN may finish a payment without a person | Accepted |

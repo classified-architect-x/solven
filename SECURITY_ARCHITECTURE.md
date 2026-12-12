@@ -53,6 +53,7 @@ Freezing needs no second factor; unfreezing does. If the control state cannot be
 - The payment connections are a simulator and the Bitcoin test network. Real-money connections are refused in code, and real Bitcoin payments again by the database. See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
 - The database itself refuses unbalanced entries, overdrafts, edits to posted entries, self-approval and skipped states, even if the application is wrong.
 - An approval is for particular account details. Changing a recipient's details stops every payment proposed before, and for 72 hours each new one needs approval by a second person.
+- SOLVEN may record a confirmed outcome by itself and nothing more; the database enforces it. See [ADR 0008](docs/adr/0008-follow-up-without-a-person.md).
 - A signed Bitcoin payment is accepted only if it is exactly the approved one and every signature covers all of it. What a data source says about a coin is checked against the coin's original transaction. See [ADR 0007](docs/adr/0007-bitcoin-signed-elsewhere.md).
 
 ## Records
@@ -79,5 +80,5 @@ Stored envelopes name their algorithm and key, so a new algorithm can be added a
 - Rate limits are counted in memory, so each API process counts separately.
 - Email addresses are not verified and no email is sent. Account recovery is by recovery code or operator.
 - Passwords are checked against a short list of common patterns, not a breach database.
-- Nothing yet alerts anyone about security events; they can only be queried.
+- Critical security events raise an alert, but the only way out of SOLVEN is one short message for the whole server. There is no email.
 - The keyring is a file. A managed key service is not supported yet.

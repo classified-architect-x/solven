@@ -79,6 +79,8 @@ describe('one organisation cannot reach another', () => {
       ['POST', `/bitcoin/wallets/${id}/refresh`],
       ['GET', `/bitcoin/wallets/${id}/receive`],
       ['POST', `/bitcoin/wallets/${id}/archive`],
+      ['GET', '/alerts'],
+      ['POST', `/alerts/${id}/dismiss`],
       ['GET', '/supply'],
       ['POST', '/supply/orders', { supplierId: id, number: '1', currency: 'ZAR', lines: [{ description: 'x', quantity: 1, unitPrice: '1' }] }],
       ['POST', `/supply/orders/${id}/decision`, { decision: 'approve' }],
@@ -195,7 +197,7 @@ describe('the database enforces isolation by itself', () => {
 
   it('every table with tenant or personal data has row-level security', async () => {
     const { rows } = await w.admin.query(`select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity order by 1`);
-    expect(rows.map((r) => r.relname)).toEqual(['platform_controls', 'schema_migrations', 'transaction_transitions']);
+    expect(rows.map((r) => r.relname)).toEqual(['alert_kinds', 'platform_controls', 'schema_migrations', 'tracker_status', 'transaction_transitions']);
   });
 
   it('refuses to start with a privileged connection', async () => {
@@ -230,7 +232,8 @@ describe('roles', () => {
   });
 
   it('every permission that grants authority needs a fresh second factor', () => {
-    expect(PERMISSIONS.filter((p) => /:(manage|approve|unfreeze)$/.test(p) && !STEP_UP_PERMISSIONS.has(p))).toEqual(['supply:manage']);
+    expect(PERMISSIONS.filter((p) => /:(manage|approve|unfreeze)$/.test(p) && !STEP_UP_PERMISSIONS.has(p))).toEqual(['supply:manage', 'alerts:manage']);
+    // Dismissing a critical alert does ask for one; see alerts.test.ts.
   });
 
   it('a viewer can read but not act, and the refusal is recorded', async () => {

@@ -33,11 +33,11 @@ Each address is a server with the [Esplora API](https://github.com/Blockstream/e
 3. In the wallet's settings, copy the **descriptor**. It looks like `wpkh([a1b2c3d4/84h/1h/0h]tpub…/<0;1>/*)#checksum`. It shows your addresses but cannot spend.
 4. In SOLVEN, open **Bitcoin**, then **Link a wallet**, and paste it. Check that the address SOLVEN shows is the first one in your wallet.
 5. Press **Read balance**, then **Receive**. Ask a signet faucet, such as `alt.signetfaucet.com`, to send free test coins to that address.
-6. Wait for a block, about ten minutes, and read the balance again. Post a ledger entry for the coins that arrived: debit the wallet's account, credit an equity or income account.
+6. Wait for a block, about ten minutes, and read the balance again, or wait for the alert that coins arrived. Post a ledger entry for the coins that arrived: debit the wallet's account, credit an equity or income account.
 7. Set payment limits for `TBTC`, add a recipient with a signet address, and propose a payment. Someone else approves it.
 8. Press **Prepare for signing** and download the file. Open it in your wallet, compare the address and amount, and sign.
 9. Send it from your wallet, or bring the signed file back to SOLVEN.
-10. Press **Check the network** after two blocks. The payment and its fee are now in the ledger.
+10. Wait for two blocks. SOLVEN notices by itself, records the payment and its fee in the ledger, and tells you under **Alerts**.
 
 Payments below 546 satoshis (0.00000546) are refused, because the network does not carry them.
 
@@ -68,6 +68,5 @@ Payments below 546 satoshis (0.00000546) are refused, because the network does n
 - Signet, testnet and other test networks share one address format, so SOLVEN cannot tell those apart. It always tells them from real Bitcoin.
 - Once you have the file, you can sign and send it from your wallet even if SOLVEN is frozen. A freeze stops SOLVEN, not your wallet.
 - A payment already recorded as final is not reopened if the network later discards that many blocks. That is rare, but possible.
-- Nothing checks in the background. Someone has to press **Check the network**.
 - Wallets with more than 1,000 used addresses, or addresses holding more than about 500 coins on a public source, cannot be read.
 - Coins that arrive are shown as a difference between wallet and ledger. A person records what they were for.

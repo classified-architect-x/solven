@@ -41,6 +41,7 @@ Before lifting the freeze, reconcile every payment that was in flight with its p
 | 2026-12-12 | Passed, 4 seconds | 10 rows in 13 tables |
 | 2026-12-12 | Passed, 5 seconds | 145 rows in 31 tables, including ledger and payments |
 | 2026-12-12 | Passed, 1 second | After adding Bitcoin: 34 tables, nearly empty |
+| 2026-12-12 | Passed, 2 seconds | After adding tracking: 37 tables, nearly empty |
 
 That shows the procedure works. It says nothing about recovery time with real amounts of data.
 

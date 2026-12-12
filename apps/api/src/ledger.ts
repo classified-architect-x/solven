@@ -53,7 +53,8 @@ export async function insertEntry(
     orgId: string;
     kind: 'manual' | 'transfer' | 'payment' | 'reversal';
     description: string;
-    postedBy: string;
+    /** Nobody when SOLVEN recorded a confirmed payment by itself. */
+    postedBy: string | null;
     lines: readonly JournalLineInput[];
     transactionId?: string;
     reversesId?: string;
@@ -240,11 +241,11 @@ export class LedgerService {
         posted_by: string;
         lines: { accountId: string; code: string; name: string; direction: Direction; amount: string; currency: string }[];
       }>(
-        `select e.id, e.number::text, e.kind, e.description, e.transaction_id, e.posted_at, u.display_name as posted_by,
+        `select e.id, e.number::text, e.kind, e.description, e.transaction_id, e.posted_at, coalesce(u.display_name, 'SOLVEN') as posted_by,
                 exists (select 1 from journal_entries r where r.reverses_id = e.id) as reversed,
                 (select json_agg(json_build_object('accountId', l.account_id, 'code', a.code, 'name', a.name, 'direction', l.direction, 'amount', l.amount::text, 'currency', l.currency) order by l.direction desc, a.code)
                  from journal_lines l join ledger_accounts a on a.id = l.account_id where l.entry_id = e.id) as lines
-         from journal_entries e join users u on u.id = e.posted_by
+         from journal_entries e left join users u on u.id = e.posted_by
          where e.org_id = $1 and ($2::bigint is null or e.number < $2) and ($3::uuid is null or exists (select 1 from journal_lines x where x.entry_id = e.id and x.account_id = $3))
          order by e.number desc limit $4`,
         [orgId, page.before ?? null, page.accountId ?? null, page.limit],

@@ -165,7 +165,7 @@ describe('when the database goes away', () => {
     url.port = String(relay.port);
     const world = await World.start({ databaseUrl: url.href });
     const p = await world.person('outage', { mfa: false });
-    expect((await p.get('/health/ready')).body).toEqual({ status: 'ready', database: 'ok' });
+    expect((await p.get('/health/ready')).body).toEqual({ status: 'ready', database: 'ok', tracking: 'off' });
 
     await relay.down();
     expect((await p.get('/health/live')).status).toBe(200);

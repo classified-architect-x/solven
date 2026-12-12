@@ -20,6 +20,12 @@ const sources = z
     return usable && urls.length <= 4 && new Set(parsed.map((u) => u?.host)).size === urls.length;
   });
 
+const alertUrl = z
+  .string()
+  .default('')
+  .refine((v) => v === '' || (URL.canParse(v) && (new URL(v).protocol === 'https:' || (new URL(v).protocol === 'http:' && LOCAL.has(new URL(v).hostname)))))
+  .transform((v) => v || undefined);
+
 const EnvSchema = z.object({
   SOLVEN_ENV: z.enum(['development', 'test', 'production']),
   HOST: z.string().min(1).default('127.0.0.1'),
@@ -32,6 +38,8 @@ const EnvSchema = z.object({
   TRUST_PROXY: flag.default(false),
   BITCOIN_MAINNET_SOURCES: sources,
   BITCOIN_SIGNET_SOURCES: sources,
+  TRACKING: flag.default(true),
+  ALERT_URL: alertUrl,
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 
@@ -45,6 +53,10 @@ export interface Config {
   readonly allowRegistration: boolean;
   readonly trustProxy: boolean;
   readonly logLevel: string;
+  /** Follow open payments and raise alerts in the background. */
+  readonly tracking: boolean;
+  /** Where to send a short message when something needs attention. Can be a secret in itself. */
+  readonly alertUrl?: string | undefined;
   /** Where to read each Bitcoin network. Empty means not connected. */
   readonly bitcoinSources: { readonly mainnet: readonly string[]; readonly signet: readonly string[] };
   /** True when browsers reach SOLVEN over HTTPS; decides cookie protection. */
@@ -81,6 +93,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     allowRegistration: e.ALLOW_REGISTRATION,
     trustProxy: e.TRUST_PROXY,
     logLevel: e.LOG_LEVEL,
+    tracking: e.TRACKING,
+    alertUrl: e.ALERT_URL,
     bitcoinSources: { mainnet: e.BITCOIN_MAINNET_SOURCES, signet: e.BITCOIN_SIGNET_SOURCES },
     secureCookies: secure,
   };

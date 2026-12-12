@@ -3,7 +3,7 @@ import { bitcoinPaymentView } from '../bitcoin/views.js';
 import type { Tx } from '../db.js';
 import { notFound } from '../errors.js';
 
-const SELECT = `select t.id, t.kind, t.state, t.amount::text, t.currency, t.reference, t.provider, t.provider_mode, t.required_approvals, t.provider_reference, t.outcome_note, t.fee_limit::text, t.fee_paid::text,
+const SELECT = `select t.id, t.kind, t.state, t.amount::text, t.currency, t.reference, t.provider, t.provider_mode, t.required_approvals, t.provider_reference, t.outcome_note, t.fee_limit::text, t.fee_paid::text, t.last_checked_at, t.last_answer,
     t.created_at, t.executed_at, t.finished_at, t.initiated_by, u.display_name as initiated_by_name, r.display_name as reviewed_by_name,
     s.name as source_name, d.name as destination_name, b.name as beneficiary_name, b.account_hint,
     (select count(*)::int from transaction_approvals a where a.transaction_id = t.id) as approvals,
@@ -26,6 +26,8 @@ interface ViewRow {
   outcome_note: string | null;
   fee_limit: string;
   fee_paid: string | null;
+  last_checked_at: Date | null;
+  last_answer: string | null;
   created_at: Date;
   executed_at: Date | null;
   finished_at: Date | null;
@@ -55,6 +57,8 @@ function view(r: ViewRow) {
     providerMode: r.provider_mode,
     providerReference: r.provider_reference,
     outcomeNote: r.outcome_note,
+    lastCheckedAt: at(r.last_checked_at),
+    lastAnswer: r.last_answer,
     initiatedBy: { id: r.initiated_by, name: r.initiated_by_name },
     reviewedBy: r.reviewed_by_name,
     source: r.source_name,
@@ -83,8 +87,8 @@ export async function transactionDetail(tx: Tx, orgId: string, id: string) {
   const { rows } = await tx.query<ViewRow>(`${SELECT} where t.org_id = $1 and t.id = $2`, [orgId, id]);
   if (!rows[0]) throw notFound('Transaction');
   const history = await tx.query<{ seq: number; from_state: string | null; to_state: string; reason: string; actor: string; occurred_at: Date }>(
-    `select e.seq, e.from_state, e.to_state, e.reason, u.display_name as actor, e.occurred_at
-     from transaction_events e join users u on u.id = e.actor_id where e.transaction_id = $1 order by e.seq`,
+    `select e.seq, e.from_state, e.to_state, e.reason, coalesce(u.display_name, 'SOLVEN') as actor, e.occurred_at
+     from transaction_events e left join users u on u.id = e.actor_id where e.transaction_id = $1 order by e.seq`,
     [id],
   );
   const approvals = await tx.query<{ name: string; note: string | null; approved_at: Date }>(

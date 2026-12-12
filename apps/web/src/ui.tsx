@@ -1,5 +1,5 @@
 import { createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ApiError, call, type Me, type Money, type Organisation } from './api';
+import { type Alerts, ApiError, call, type Me, type Money, type Organisation } from './api';
 
 export interface Context {
   me: Me;
@@ -14,7 +14,18 @@ export function useApp(): Context {
   return c;
 }
 
-export function useLoad<T>(path: string) {
+type Loading<T> = { data?: T; error?: string; denied?: boolean; reload: () => Promise<void> };
+
+/** One shared list, so that the number in the menu and the page itself can never disagree. */
+export const AlertsContext = createContext<Loading<Alerts> | null>(null);
+export function useAlerts(): Loading<Alerts> {
+  const c = useContext(AlertsContext);
+  if (!c) throw new Error('used outside the app');
+  return c;
+}
+
+/** `everyMs` reads again while the page is being looked at. A failed repeat keeps what is already shown. */
+export function useLoad<T>(path: string, everyMs = 0): Loading<T> {
   const [state, set] = useState<{ data?: T; error?: string; denied?: boolean }>({});
   const reload = useCallback(async () => {
     try {
@@ -25,7 +36,19 @@ export function useLoad<T>(path: string) {
   }, [path]);
   useEffect(() => {
     void reload();
-  }, [reload]);
+    if (!everyMs) return;
+    const again = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const data = await call<T>('GET', path);
+        set({ data });
+      } catch {
+        // Shown the next time someone asks for it.
+      }
+    };
+    const timer = setInterval(() => void again(), everyMs);
+    return () => clearInterval(timer);
+  }, [reload, everyMs, path]);
   return { ...state, reload };
 }
 

@@ -6,6 +6,8 @@ Notable changes, newest first. There has been no release yet.
 
 ### Added
 
+- Automatic tracking: open payments and wallets are followed in the background, and confirmed outcomes are recorded without anyone asking
+- Alerts inside SOLVEN, and optional short messages to one outside address such as a phone
 - Bitcoin: watch-only wallets, network status, and payments with test coins that the owner signs in their own wallet
 - Network fees in payments, limits and the ledger
 - Several payment connections at once, chosen by the account that pays
@@ -24,6 +26,7 @@ Notable changes, newest first. There has been no release yet.
 
 ### Fixed
 
+- About one public Bitcoin wallet in 300 was refused as if it were a private key, with a false warning that it was exposed. Single private keys in wallet import format, which were not recognised before, now are.
 - A payment could still be sent after its recipient's account number had been changed, on the strength of the earlier approval. Such payments now stop and must be proposed again.
 
 ### Changed

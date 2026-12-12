@@ -52,7 +52,7 @@ Reviewed with every change to authentication, permissions, cryptography, money m
 - **Security boundary:** Browser → API
 - **Potential impact:** Full control of an account
 - **Prevention:** Attempts counted before checking and capped at 5; codes work once; no recovery by email
-- **Detection:** `auth.account_paused`, `auth.mfa_failed`
+- **Detection:** `auth.account_paused`, which also alerts the owners and admins of the person's organisations; `auth.mfa_failed`
 - **Recovery:** Operator disables the account; person uses a recovery code
 - **Residual risk:** An attacker can keep an account paused by guessing on purpose
 
@@ -62,7 +62,7 @@ Reviewed with every change to authentication, permissions, cryptography, money m
 - **Security boundary:** Organisation roles; operator → database
 - **Potential impact:** Misuse of legitimate access
 - **Prevention:** Least-privilege roles; nobody can grant more than they hold; approvers differ from initiators, enforced by the policy engine and the database
-- **Detection:** Audit trail
+- **Detection:** Audit trail; alerts for refused role changes. Dismissing an urgent alert needs a recent second factor and is recorded
 - **Recovery:** Remove the member; their open invitations are withdrawn automatically
 - **Residual risk:** The operator with the owner role can do anything to the database
 
@@ -152,7 +152,7 @@ Reviewed with every change to authentication, permissions, cryptography, money m
 - **Security boundary:** Browser → API; API → provider
 - **Potential impact:** Paying twice
 - **Prevention:** Idempotency keys; one state change wins; the provider receives the same key every time; an unknown outcome is never resent; one open payment per invoice; one invoice number per supplier
-- **Detection:** Payments with no confirmed outcome are shown first on the overview
+- **Detection:** Open payments are followed automatically; an unknown outcome raises an urgent alert until it is cleared up
 - **Recovery:** Reconcile with the provider; correct with a new, opposite transaction
 - **Residual risk:** A real provider could ignore the key, so each one must be tested for this
 

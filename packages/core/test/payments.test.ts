@@ -101,8 +101,9 @@ describe('a cleared review', () => {
   });
 });
 
-it('agents can never manage recipients, limits, wallets or purchasing', () => {
-  for (const p of ['beneficiaries:manage', 'policies:manage', 'wallets:manage', 'supply:manage', 'supply:approve'] as const) expect(AGENT_FORBIDDEN_PERMISSIONS.has(p)).toBe(true);
+it('agents can never manage recipients, limits, wallets, alerts or purchasing', () => {
+  for (const p of ['beneficiaries:manage', 'policies:manage', 'wallets:manage', 'alerts:manage', 'supply:manage', 'supply:approve'] as const)
+    expect(AGENT_FORBIDDEN_PERMISSIONS.has(p)).toBe(true);
 });
 
 describe('three-way invoice matching', () => {

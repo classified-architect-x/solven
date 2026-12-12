@@ -141,6 +141,7 @@ export class World {
       allowRegistration: true,
       trustProxy: false,
       logLevel: 'trace',
+      tracking: false, // tests run a round when they need one
       bitcoinSources: { mainnet: [], signet: [] },
       secureCookies: false,
       ...options.config,

@@ -31,14 +31,15 @@ SOLVEN is one Node.js application backed by PostgreSQL. The reasoning is in [ADR
 | Security | `apps/api/src/auth`, `security`, `organisations`, `controls.ts`, `audit*.ts` | Built |
 | Integrations | `apps/api/src/payments/provider.ts` is the interface, `connections.ts` chooses one | A simulator, and Bitcoin |
 | Bitcoin | `apps/api/src/bitcoin`, migration 0005 | Reads real and test networks; pays on the test network only |
-| Core, Intelligence, Observer | none | Not built |
+| Observer | `apps/api/src/tracker.ts`, `alerts.ts`, migration 0006 | Follows payments and wallets, raises alerts. No market data yet |
+| Core, Intelligence | none | Not built |
 
 ## Rules that hold everywhere
 
 1. **`packages/core` is pure.** It does no input or output and reads no clock, so every decision can be replayed from its inputs.
 2. **AI never authorises.** Model output may become a proposal. The policy engine takes typed facts, never text, and agents cannot hold approval permissions.
 3. **Missing information stops things.** A fact that could not be obtained yields `DATA_UNAVAILABLE`, never approval.
-4. **Unknown is not failed.** A timeout leads to `OUTCOME_UNKNOWN`, which only reconciliation can resolve. There is no automatic retry.
+4. **Unknown is not failed.** A timeout leads to `OUTCOME_UNKNOWN`, which only reconciliation can resolve. SOLVEN asks again by itself, and never sends again.
 5. **A change and its audit record share one transaction.**
 6. **All organisation data goes through `inOrganisation`**, and the database enforces the same boundary again.
 
@@ -49,7 +50,7 @@ SOLVEN is one Node.js application backed by PostgreSQL. The reasoning is in [ADR
 3. **Approve**, by one or two people who are not the proposer.
 4. **Execute.** Every rule is checked again against current balances, limits, freezes and roles. "Executing" is saved before anything is sent.
 5. **Record.** The ledger changes only when the provider confirms that the money moved. No clear answer means `OUTCOME_UNKNOWN`: the money stays set aside and nothing is resent.
-6. **Reconcile.** SOLVEN asks the provider what happened and records the answer once.
+6. **Reconcile.** SOLVEN asks the provider what happened, by itself or when someone presses the button, and records the answer once. See [ALERTS.md](ALERTS.md).
 
 ### When the owner signs elsewhere
 

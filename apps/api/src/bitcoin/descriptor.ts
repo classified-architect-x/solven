@@ -57,10 +57,17 @@ export function descriptorChecksum(payload: string): string | undefined {
 const refuse = (message: string) => new AppError(422, 'INVALID_DESCRIPTOR', message);
 const SHAPE = /^wpkh\(\[([0-9a-f]{8})\/84h\/([01])h\/(\d{1,9})h\]([1-9A-HJ-NP-Za-km-z]{100,120})\/(?:<0;1>|0)\/\*\)$/;
 
-/** Whether text holds something that could spend money: an extended private key, or the words of a wallet backup. */
-export function looksSecret(text: string): boolean {
-  return /[a-z]prv[1-9A-HJ-NP-Za-km-z]{20,}/i.test(text) || /^\s*(?:[a-z]{3,8}\s+){11,}[a-z]{3,8}\s*$/i.test(text);
-}
+const BASE58 = '[1-9A-HJ-NP-Za-km-z]';
+/**
+ * The start of an extended private key (BIP 32 and SLIP 132), or a single key in
+ * wallet import format. Both must begin where the text does or after another kind
+ * of character: the same letters turn up by chance inside about one public key in 300.
+ */
+const PRIVATE = new RegExp(`(?<!${BASE58})(?:[xyztuvYZUV]prv${BASE58}{20,}|[59KLc]${BASE58}{50,51}(?!${BASE58}))`);
+const WORDS = /^\s*(?:[a-z]{3,8}\s+){11,}[a-z]{3,8}\s*$/i;
+
+/** Whether text holds something that could spend money: a private key, or the words of a wallet backup. */
+export const looksSecret = (text: string): boolean => PRIVATE.test(text) || WORDS.test(text);
 
 /**
  * Read a watch-only output descriptor for a native SegWit wallet, as wallets

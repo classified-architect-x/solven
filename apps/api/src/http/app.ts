@@ -13,6 +13,8 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
+import { AlertSender } from '../alert-sender.js';
+import { AlertService } from '../alerts.js';
 import { SecurityLog } from '../audit.js';
 import { AuthService } from '../auth/service.js';
 import { BitcoinChain } from '../bitcoin/chain.js';
@@ -33,8 +35,10 @@ import { PaymentService } from '../payments/service.js';
 import { PaymentSettings } from '../payments/settings.js';
 import type { Keyring } from '../security/envelope.js';
 import { SupplyService } from '../supply.js';
+import { Tracker } from '../tracker.js';
 import { type App, cookieName, metaOf, type Services } from './context.js';
 import { accountRoutes } from './routes/account.js';
+import { alertRoutes } from './routes/alerts.js';
 import { bitcoinRoutes } from './routes/bitcoin.js';
 import { financeRoutes } from './routes/finance.js';
 import { healthRoutes } from './routes/health.js';
@@ -58,6 +62,7 @@ export interface AppOptions {
   readonly logStream?: { write(line: string): void };
 }
 
+const TRACK_EVERY_MS = 30_000;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 export async function buildApp(options: AppOptions): Promise<App> {
@@ -87,6 +92,7 @@ export async function buildApp(options: AppOptions): Promise<App> {
   const bitcoinProviders = new Map([...chains].map(([id, chain]) => [id, new BitcoinProvider(chain, db, keyring)]));
   const connections = new PaymentConnections(options.paymentProvider ?? new SimulatedProvider(db), bitcoinProviders);
   const payments = new PaymentService(access, keyring, connections, app.log);
+  const bitcoin = new BitcoinService(access, keyring, chains, payments);
   const services: Services = {
     config,
     db,
@@ -98,10 +104,16 @@ export async function buildApp(options: AppOptions): Promise<App> {
     paymentSettings: new PaymentSettings(access, keyring),
     payments,
     supply: new SupplyService(access, payments),
-    bitcoin: new BitcoinService(access, keyring, chains, payments),
+    bitcoin,
+    alerts: new AlertService(access, config.tracking),
     signInRateLimit: limits.signIn,
     outsideRateLimit: limits.outside,
   };
+
+  const tracker = new Tracker({ db, payments, bitcoin, sender: config.alertUrl ? new AlertSender(config.alertUrl) : undefined, log: app.log });
+  app.decorate('tracker', tracker);
+  if (config.tracking) app.addHook('onListen', async () => tracker.start(TRACK_EVERY_MS));
+  app.addHook('preClose', () => tracker.stop());
 
   requireDeclaredAccess(app);
 
@@ -193,6 +205,7 @@ export async function buildApp(options: AppOptions): Promise<App> {
   await app.register(async (scope) => organisationRoutes(scope as unknown as App, services), { prefix: '/v1' });
   await app.register(async (scope) => financeRoutes(scope as unknown as App, services), { prefix: '/v1' });
   await app.register(async (scope) => supplyRoutes(scope as unknown as App, services), { prefix: '/v1' });
+  await app.register(async (scope) => alertRoutes(scope as unknown as App, services), { prefix: '/v1' });
   await app.register(async (scope) => bitcoinRoutes(scope as unknown as App, services), { prefix: '/v1' });
   if (options.webRoot) await webRoutes(app, options.webRoot);
   app.get('/openapi.json', { config: { access: 'public' }, schema: { hide: true } }, async (_req, reply) => reply.send(app.swagger()));

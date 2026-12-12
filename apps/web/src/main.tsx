@@ -1,6 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ApiError, call, type Me, type Organisation, onStepUp } from './api';
+import { type Alerts as AlertList, ApiError, call, type Me, type Organisation, onStepUp } from './api';
+import { Alerts } from './pages/alerts';
 import { Bitcoin } from './pages/bitcoin';
 import { Ledger } from './pages/ledger';
 import { Connections, Overview } from './pages/overview';
@@ -11,10 +12,11 @@ import { Settings } from './pages/settings';
 import { Supply } from './pages/supply';
 import { Transactions } from './pages/transactions';
 import './style.css';
-import { AppContext, Dialog, Field, Form } from './ui';
+import { AlertsContext, AppContext, Dialog, Field, Form, useAlerts, useLoad } from './ui';
 
 const PAGES: [string, string, () => React.ReactNode][] = [
   ['overview', 'Overview', () => <Overview />],
+  ['alerts', 'Alerts', () => <Alerts />],
   ['transactions', 'Payments', () => <Transactions />],
   ['ledger', 'Accounts and ledger', () => <Ledger />],
   ['recipients', 'Recipients and limits', () => <Recipients />],
@@ -133,13 +135,33 @@ function NoOrganisation({ onDone }: { onDone: () => Promise<void> }) {
   );
 }
 
-const pageFromHash = () => location.hash.replace(/^#\/?/, '').split('/')[0] || 'overview';
+/** Keeps the alerts fresh while someone is signed in, for the menu and for every page. */
+function WithAlerts({ url, children }: { url: string; children: React.ReactNode }) {
+  const alerts = useLoad<AlertList>(`${url}/alerts`, 60_000);
+  return <AlertsContext.Provider value={alerts}>{children}</AlertsContext.Provider>;
+}
+
+function AlertCount() {
+  const { data } = useAlerts();
+  const count = data?.alerts.length ?? 0;
+  const loud = data?.alerts.some((a) => a.severity !== 'info') || data?.tracking.state === 'late' || data?.tracking.sendingFailedSince;
+  if (!count && !loud) return null;
+  return (
+    <span className={`count ${loud ? 'loud' : ''}`}>
+      {count || '!'}
+      <span className="hidden"> {count === 1 ? 'alert' : 'alerts'}</span>
+    </span>
+  );
+}
+
+/** The page, and for payments which one: transactions/<id> */
+const routeFromHash = () => location.hash.replace(/^#\/?/, '') || 'overview';
 
 function App() {
   const [me, setMe] = useState<Me | null>();
   const [orgs, setOrgs] = useState<Organisation[]>();
   const [orgId, setOrgId] = useState('');
-  const [page, setPage] = useState(pageFromHash);
+  const [route, setRoute] = useState(routeFromHash);
   const [offline, setOffline] = useState('');
   const [codeRequest, setCodeRequest] = useState<{ done: (ok: boolean) => void }>();
 
@@ -158,7 +180,7 @@ function App() {
   useEffect(() => {
     void load();
     onStepUp(() => new Promise((resolve) => setCodeRequest({ done: resolve })));
-    const change = () => setPage(pageFromHash());
+    const change = () => setRoute(routeFromHash());
     addEventListener('hashchange', change);
     return () => removeEventListener('hashchange', change);
   }, [load]);
@@ -190,79 +212,82 @@ function App() {
     );
   const org = orgs.find((o) => o.id === orgId) ?? orgs[0];
   if (!org) return <NoOrganisation onDone={load} />;
-  const current = PAGES.find(([id]) => id === page) ?? (PAGES[0] as (typeof PAGES)[0]);
+  const current = PAGES.find(([id]) => id === route.split('/')[0]) ?? (PAGES[0] as (typeof PAGES)[0]);
 
   return (
     <AppContext.Provider value={{ me, org, url: `/v1/organisations/${org.id}`, refreshMe: load }}>
-      <div className="shell">
-        <aside className="side">
-          <span className="brand">SOLVEN</span>
-          <nav aria-label="Main">
-            {PAGES.map(([id, label]) => (
-              <a key={id} href={`#/${id}`} aria-current={id === current[0] ? 'page' : undefined}>
-                {label}
-              </a>
-            ))}
-          </nav>
-          <div className="foot small muted">
-            {orgs.length > 1 ? (
-              <select aria-label="Organisation" value={org.id} onChange={(e) => setOrgId(e.target.value)}>
-                {orgs.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span>{org.name}</span>
-            )}
-            <span>
-              {me.displayName}, {org.role}
-            </span>
-            <button
-              type="button"
-              onClick={async () => {
-                await call('POST', '/v1/auth/sign-out');
-                location.hash = '';
-                location.reload();
-              }}
-            >
-              Sign out
-            </button>
-          </div>
-        </aside>
-        <main className="main">
-          <div className="stack">
-            {!me.mfaEnabled && (
-              <p className="strip">
-                Two-step verification is off, so you cannot approve payments or change anything sensitive. <a href="#/settings">Turn it on</a>
-              </p>
-            )}
-            <div key={`${org.id}/${current[0]}`}>{current[2]()}</div>
-          </div>
-        </main>
-      </div>
-      {codeRequest && (
-        <Dialog
-          title="Confirm it is you"
-          onClose={() => {
-            codeRequest.done(false);
-            setCodeRequest(undefined);
-          }}
-        >
-          <p className="muted">This action needs a fresh code from your authenticator app.</p>
-          <Form
-            label="Confirm"
-            submit={async (v) => {
-              await call('POST', '/v1/auth/mfa/verify', { code: v.code });
-              codeRequest.done(true);
+      <WithAlerts key={org.id} url={`/v1/organisations/${org.id}`}>
+        <div className="shell">
+          <aside className="side">
+            <span className="brand">SOLVEN</span>
+            <nav aria-label="Main">
+              {PAGES.map(([id, label]) => (
+                <a key={id} href={`#/${id}`} aria-current={id === current[0] ? 'page' : undefined}>
+                  {label}
+                  {id === 'alerts' && <AlertCount />}
+                </a>
+              ))}
+            </nav>
+            <div className="foot small muted">
+              {orgs.length > 1 ? (
+                <select aria-label="Organisation" value={org.id} onChange={(e) => setOrgId(e.target.value)}>
+                  {orgs.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span>{org.name}</span>
+              )}
+              <span>
+                {me.displayName}, {org.role}
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  await call('POST', '/v1/auth/sign-out');
+                  location.hash = '';
+                  location.reload();
+                }}
+              >
+                Sign out
+              </button>
+            </div>
+          </aside>
+          <main className="main">
+            <div className="stack">
+              {!me.mfaEnabled && (
+                <p className="strip">
+                  Two-step verification is off, so you cannot approve payments or change anything sensitive. <a href="#/settings">Turn it on</a>
+                </p>
+              )}
+              <div key={`${org.id}/${route}`}>{current[2]()}</div>
+            </div>
+          </main>
+        </div>
+        {codeRequest && (
+          <Dialog
+            title="Confirm it is you"
+            onClose={() => {
+              codeRequest.done(false);
               setCodeRequest(undefined);
             }}
           >
-            <Field label="Code" name="code" autoFocus autoComplete="one-time-code" />
-          </Form>
-        </Dialog>
-      )}
+            <p className="muted">This action needs a fresh code from your authenticator app.</p>
+            <Form
+              label="Confirm"
+              submit={async (v) => {
+                await call('POST', '/v1/auth/mfa/verify', { code: v.code });
+                codeRequest.done(true);
+                setCodeRequest(undefined);
+              }}
+            >
+              <Field label="Code" name="code" autoFocus autoComplete="one-time-code" />
+            </Form>
+          </Dialog>
+        )}
+      </WithAlerts>
     </AppContext.Provider>
   );
 }

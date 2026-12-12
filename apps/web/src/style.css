@@ -145,6 +145,28 @@ textarea {
   background: var(--raised);
   box-shadow: inset 2px 0 var(--accent);
 }
+.count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--line-strong);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.count.loud {
+  background: var(--bad);
+  color: #14090a;
+  font-weight: 600;
+}
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .side .foot {
   margin-top: auto;
   padding: 0 10px;
@@ -476,7 +498,23 @@ dialog .spread .num {
 td.mono {
   overflow-wrap: normal;
 }
+ul.alerts {
+  gap: 0;
+}
+ul.alerts li {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) max-content;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+ul.alerts li:last-child {
+  border-bottom: 0;
+}
 @media (max-width: 760px) {
+  ul.alerts li {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .shell {
     grid-template-rows: auto 1fr;
   }

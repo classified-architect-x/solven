@@ -9,7 +9,7 @@ Real-money connections are refused in code by `assertMayExecute` in `apps/api/sr
 - [ ] Whoever runs it knows which laws apply, and has written that down
 - [ ] Recipients are screened where the law requires it, and an unavailable screening service blocks the payment
 - [ ] Someone independent has reviewed the security, and serious findings are fixed
-- [ ] Alerts reach a person when an outcome is unknown or a security event is critical
+- [ ] Alerts reach a person when an outcome is unknown or a security event is critical: `ALERT_URL` is set and tested, and an outside service watches `/health/ready`
 - [ ] Backups run automatically, and a restore has been practised with realistic data
 - [ ] Low limits are set, and two people must approve
 - [ ] For Bitcoin: we read the network from at least one server of our own, and the owner signs on a hardware device with its own screen

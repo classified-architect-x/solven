@@ -28,7 +28,7 @@ SOLVEN refuses to start if the configuration is incomplete, production lacks htt
 ## Health checks
 
 - `/health/live`: the process is running. Restart it if this fails.
-- `/health/ready`: the database is reachable and up to date. Stop sending traffic if this fails, but do not restart; the API reconnects by itself.
+- `/health/ready`: the database is reachable and up to date. Stop sending traffic if this fails, but do not restart; the API reconnects by itself. It also says whether automatic tracking is `on`, `late`, `paused` or `off`. Let an outside service check it and warn you when it does not answer or says `late`: a stopped SOLVEN cannot warn anyone.
 
 ## Upgrading
 

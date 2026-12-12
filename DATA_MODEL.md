@@ -22,13 +22,15 @@ The migrations in `apps/api/migrations` are the source of truth. They are applie
 | `transfer_limits` | Payment limits per currency | Each change adds a version; none means nothing may move |
 | `beneficiaries` | Recipients and suppliers | Account number encrypted. Changing it starts a new version, which ends earlier approvals |
 | `transactions` | Payments and transfers | Unique idempotency key per organisation |
-| `transaction_events`, `transaction_transitions` | Full history, and the allowed paths | Append-only; the state must match the history |
+| `transaction_events`, `transaction_transitions` | Full history, and the allowed paths | Append-only; the state must match the history. Without a person, only an outcome can be recorded |
 | `policy_evaluations`, `transaction_approvals` | Which rules were checked, who approved | Append-only; nobody approves their own |
 | `purchase_orders`, `purchase_order_lines` | What was ordered | Approver is never the creator |
 | `deliveries`, `delivery_lines` | What arrived | |
 | `invoices`, `invoice_lines` | What was billed | One number per supplier; only matched invoices can be paid |
 | `bitcoin_wallets` | Wallets to watch | Public descriptor, encrypted; no private keys. Real and test wallets cannot be mixed |
 | `bitcoin_payments`, `bitcoin_payment_coins` | Payments prepared for signing, and the coins they use | Must equal the approved payment; test network only; a coin is in one unfinished payment at a time; steps cannot be undone |
+| `alerts`, `alert_kinds` | What needs attention, and how serious each kind is | One open alert per cause; lasting ones close by themselves; never deleted |
+| `tracker_status` | When automatic tracking last finished | One row |
 | `simulated_payments` | What the simulator was told | No real money |
 | `schema_migrations` | Applied migrations | With checksums |
 
@@ -42,4 +44,4 @@ The migrations in `apps/api/migrations` are the source of truth. They are applie
 
 ## Still to come
 
-Exchange rates, bank connections, statements imported from providers, compliance checks, AI model settings, agents and their runs, notifications, monitoring subscriptions, and an event outbox.
+Exchange rates, bank connections, statements imported from providers, compliance checks, AI model settings, agents and their runs, and notifications for each person.
