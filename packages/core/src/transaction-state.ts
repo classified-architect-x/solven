@@ -23,15 +23,7 @@ export const TRANSACTION_STATES = [
 
 export type TransactionState = (typeof TRANSACTION_STATES)[number];
 
-const EVALUATION_OUTCOMES: TransactionState[] = [
-  'HELD',
-  'UNDER_REVIEW',
-  'AWAITING_APPROVAL',
-  'APPROVED',
-  'BLOCKED',
-  'REJECTED',
-  'CANCELLED',
-];
+const EVALUATION_OUTCOMES: TransactionState[] = ['HELD', 'UNDER_REVIEW', 'AWAITING_APPROVAL', 'APPROVED', 'BLOCKED', 'REJECTED', 'CANCELLED'];
 
 export const TRANSITIONS: Readonly<Record<TransactionState, readonly TransactionState[]>> = {
   PROPOSED: EVALUATION_OUTCOMES,

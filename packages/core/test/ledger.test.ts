@@ -1,33 +1,50 @@
 import { describe, expect, it } from 'vitest';
 import {
-  validateJournalLines, accountBalance, reversalLines, internalTransferLines,
-  TRANSACTION_STATES, TRANSITIONS, canTransition, assertTransition, isTerminal, allTransitions,
-  canonicalJson, fingerprint,
+  accountBalance,
+  allTransitions,
+  assertTransition,
+  canonicalJson,
+  canTransition,
+  fingerprint,
+  internalTransferLines,
+  isTerminal,
+  reversalLines,
+  TRANSACTION_STATES,
+  TRANSITIONS,
+  validateJournalLines,
 } from '../src/index.js';
 
 describe('journal validation', () => {
   it('accepts a balanced entry', () => {
-    expect(() => validateJournalLines([
-      { accountId: 'a', direction: 'DEBIT', amount: 100n, currency: 'USD' },
-      { accountId: 'b', direction: 'CREDIT', amount: 100n, currency: 'USD' },
-    ])).not.toThrow();
+    expect(() =>
+      validateJournalLines([
+        { accountId: 'a', direction: 'DEBIT', amount: 100n, currency: 'USD' },
+        { accountId: 'b', direction: 'CREDIT', amount: 100n, currency: 'USD' },
+      ]),
+    ).not.toThrow();
   });
   it('requires balance per currency, not in aggregate', () => {
-    expect(() => validateJournalLines([
-      { accountId: 'a', direction: 'DEBIT', amount: 100n, currency: 'USD' },
-      { accountId: 'b', direction: 'CREDIT', amount: 100n, currency: 'EUR' },
-    ])).toThrow(/USD debits 100 != credits 0/);
+    expect(() =>
+      validateJournalLines([
+        { accountId: 'a', direction: 'DEBIT', amount: 100n, currency: 'USD' },
+        { accountId: 'b', direction: 'CREDIT', amount: 100n, currency: 'EUR' },
+      ]),
+    ).toThrow(/USD debits 100 != credits 0/);
   });
   it('rejects single-line, zero, negative and unknown-currency lines', () => {
     expect(() => validateJournalLines([{ accountId: 'a', direction: 'DEBIT', amount: 0n, currency: 'USD' }])).toThrow(/at least two/);
-    expect(() => validateJournalLines([
-      { accountId: 'a', direction: 'DEBIT', amount: -5n, currency: 'USD' },
-      { accountId: 'b', direction: 'CREDIT', amount: -5n, currency: 'USD' },
-    ])).toThrow(/positive/);
-    expect(() => validateJournalLines([
-      { accountId: 'a', direction: 'DEBIT', amount: 5n, currency: 'XXX' },
-      { accountId: 'b', direction: 'CREDIT', amount: 5n, currency: 'XXX' },
-    ])).toThrow(/unknown currency/);
+    expect(() =>
+      validateJournalLines([
+        { accountId: 'a', direction: 'DEBIT', amount: -5n, currency: 'USD' },
+        { accountId: 'b', direction: 'CREDIT', amount: -5n, currency: 'USD' },
+      ]),
+    ).toThrow(/positive/);
+    expect(() =>
+      validateJournalLines([
+        { accountId: 'a', direction: 'DEBIT', amount: 5n, currency: 'XXX' },
+        { accountId: 'b', direction: 'CREDIT', amount: 5n, currency: 'XXX' },
+      ]),
+    ).toThrow(/unknown currency/);
   });
   it('reversal lines exactly cancel the original', () => {
     const lines = [

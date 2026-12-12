@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
-  evaluateTransferPolicy, evaluateApprovalAuthority, evaluateExecutionAuthority, stateForDecision,
-  assessTransferRisk, parseMoney, ROLE_PERMISSIONS, effectiveAgentPermissions, AGENT_FORBIDDEN_PERMISSIONS,
-  PERMISSIONS, type TransferPolicyInput, type Actor, type RiskAssessment,
+  type Actor,
+  AGENT_FORBIDDEN_PERMISSIONS,
+  assessTransferRisk,
+  effectiveAgentPermissions,
+  evaluateApprovalAuthority,
+  evaluateExecutionAuthority,
+  evaluateTransferPolicy,
+  PERMISSIONS,
+  parseMoney,
+  type RiskAssessment,
+  ROLE_PERMISSIONS,
+  stateForDecision,
+  type TransferPolicyInput,
 } from '../src/index.js';
 
 const LOW: RiskAssessment = { rulesVersion: 't', score: 0, level: 'LOW', factors: [] };
@@ -12,8 +22,11 @@ const HIGH: RiskAssessment = { rulesVersion: 't', score: 80, level: 'HIGH', fact
 const treasurer: Actor = { kind: 'user', id: 'u1', permissions: ROLE_PERMISSIONS.treasurer };
 const operator: Actor = { kind: 'user', id: 'u2', permissions: ROLE_PERMISSIONS.operator };
 const agent = (level: 0 | 1 | 2 | 3 | 4, extra: Partial<Actor> = {}): Actor => ({
-  kind: 'agent', id: 'agent-1', autonomyLevel: level,
-  permissions: effectiveAgentPermissions(level, PERMISSIONS), ...extra,
+  kind: 'agent',
+  id: 'agent-1',
+  autonomyLevel: level,
+  permissions: effectiveAgentPermissions(level, PERMISSIONS),
+  ...extra,
 });
 
 function base(overrides: Partial<TransferPolicyInput> = {}): TransferPolicyInput {
@@ -92,7 +105,11 @@ describe('transfer policy: fail closed', () => {
     expect(r.decision).toBe('BLOCKED_BY_POLICY');
   });
   it('denies by default when no limits exist for the currency', () => {
-    const r = decide({ intent: { ...base().intent, amount: parseMoney('1.00', 'EUR') }, source: { ...base().source!, currency: 'EUR' }, destination: { ...base().destination!, currency: 'EUR' } });
+    const r = decide({
+      intent: { ...base().intent, amount: parseMoney('1.00', 'EUR') },
+      source: { ...base().source!, currency: 'EUR' },
+      destination: { ...base().destination!, currency: 'EUR' },
+    });
     expect(r.decision).toBe('BLOCKED_BY_POLICY');
     expect(r.checks.find((c) => c.id === 'limits.configured')?.passed).toBe(false);
   });
@@ -173,7 +190,8 @@ describe('approval and execution authority', () => {
   it('forbids agents from approving, even with forged permissions', () => {
     expect(evaluateApprovalAuthority({ ...args, approver: { kind: 'agent', id: 'a', autonomyLevel: 4, permissions: new Set(PERMISSIONS) } }).allowed).toBe(false);
   });
-  it('forbids users without approve permission', () => expect(evaluateApprovalAuthority({ ...args, approver: { ...approver, permissions: ROLE_PERMISSIONS.viewer } }).allowed).toBe(false));
+  it('forbids users without approve permission', () =>
+    expect(evaluateApprovalAuthority({ ...args, approver: { ...approver, permissions: ROLE_PERMISSIONS.viewer } }).allowed).toBe(false));
   it('forbids approval outside AWAITING_APPROVAL', () => expect(evaluateApprovalAuthority({ ...args, state: 'APPROVED' }).allowed).toBe(false));
   it('execution requires APPROVED state and permission; agents need level >= 3', () => {
     expect(evaluateExecutionAuthority({ actor: treasurer, state: 'APPROVED' }).allowed).toBe(true);
@@ -188,17 +206,35 @@ describe('risk rules', () => {
   const now = new Date('2026-12-11T12:00:00Z');
   const old = new Date('2026-01-01T00:00:00Z');
   it('LOW for an established recipient and normal amount', () => {
-    const r = assessTransferRisk({ now, amount: 1000n, history: { sampleSize: 20, medianAmount: 900n }, destination: { createdAt: old, detailsChangedAt: null, previousTransfersFromSource: 5 }, velocity: { countLastHour: 1, countLast24h: 3 } });
+    const r = assessTransferRisk({
+      now,
+      amount: 1000n,
+      history: { sampleSize: 20, medianAmount: 900n },
+      destination: { createdAt: old, detailsChangedAt: null, previousTransfersFromSource: 5 },
+      velocity: { countLastHour: 1, countLast24h: 3 },
+    });
     expect(r.level).toBe('LOW');
     expect(r.factors).toEqual([]);
   });
   it('HIGH for a recently changed recipient receiving an unusual amount', () => {
-    const r = assessTransferRisk({ now, amount: 100_000n, history: { sampleSize: 20, medianAmount: 900n }, destination: { createdAt: old, detailsChangedAt: new Date('2026-12-11T06:00:00Z'), previousTransfersFromSource: 0 }, velocity: { countLastHour: 0, countLast24h: 0 } });
+    const r = assessTransferRisk({
+      now,
+      amount: 100_000n,
+      history: { sampleSize: 20, medianAmount: 900n },
+      destination: { createdAt: old, detailsChangedAt: new Date('2026-12-11T06:00:00Z'), previousTransfersFromSource: 0 },
+      velocity: { countLastHour: 0, countLast24h: 0 },
+    });
     expect(r.level).toBe('HIGH');
     expect(r.factors.map((f) => f.code)).toEqual(['FIRST_TRANSFER_TO_RECIPIENT', 'RECIPIENT_DETAILS_CHANGED', 'UNUSUAL_AMOUNT']);
   });
   it('flags velocity', () => {
-    const r = assessTransferRisk({ now, amount: 1n, history: { sampleSize: 20, medianAmount: 1n }, destination: { createdAt: old, detailsChangedAt: null, previousTransfersFromSource: 3 }, velocity: { countLastHour: 12, countLast24h: 12 } });
+    const r = assessTransferRisk({
+      now,
+      amount: 1n,
+      history: { sampleSize: 20, medianAmount: 1n },
+      destination: { createdAt: old, detailsChangedAt: null, previousTransfersFromSource: 3 },
+      velocity: { countLastHour: 12, countLast24h: 12 },
+    });
     expect(r.factors.map((f) => f.code)).toContain('HIGH_VELOCITY_1H');
   });
 });

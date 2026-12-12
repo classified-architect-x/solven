@@ -66,13 +66,7 @@ export function reversalLines(lines: readonly JournalLineInput[]): JournalLineIn
  * normal-balance sense. Mixed-type transfers are rejected: they would not be a
  * transfer but a reclassification and need an explicit accounting entry.
  */
-export function internalTransferLines(params: {
-  type: AccountType;
-  sourceAccountId: string;
-  destinationAccountId: string;
-  amount: bigint;
-  currency: string;
-}): JournalLineInput[] {
+export function internalTransferLines(params: { type: AccountType; sourceAccountId: string; destinationAccountId: string; amount: bigint; currency: string }): JournalLineInput[] {
   const normal = NORMAL_BALANCE[params.type];
   const opposite: Direction = normal === 'DEBIT' ? 'CREDIT' : 'DEBIT';
   const lines: JournalLineInput[] = [

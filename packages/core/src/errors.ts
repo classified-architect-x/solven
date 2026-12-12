@@ -25,10 +25,7 @@ export class InvalidAmountError extends SolvenDomainError {
 
 export class PrecisionError extends SolvenDomainError {
   constructor(input: string, currency: string, exponent: number) {
-    super(
-      'PRECISION_EXCEEDED',
-      `Amount ${input} has more than ${exponent} fractional digits allowed for ${currency}`,
-    );
+    super('PRECISION_EXCEEDED', `Amount ${input} has more than ${exponent} fractional digits allowed for ${currency}`);
   }
 }
 

@@ -60,7 +60,10 @@ export function assessTransferRisk(input: TransferRiskInput): RiskAssessment {
     factors.push({ code: 'HIGH_VELOCITY_24H', weight: 15, explanation: `${v.countLast24h} transfers from this account in the last 24 hours.` });
   }
 
-  const score = Math.min(100, factors.reduce((s, f) => s + f.weight, 0));
+  const score = Math.min(
+    100,
+    factors.reduce((s, f) => s + f.weight, 0),
+  );
   const level: RiskLevel = score >= 60 ? 'HIGH' : score >= 30 ? 'MEDIUM' : 'LOW';
   return { rulesVersion: RISK_RULES_VERSION, score, level, factors };
 }

@@ -1,16 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import {
-  parseMoney, formatMoney, add, subtract, compare, money, parseMinorUnits,
-  divRound, type RoundingMode,
-  convert, parseDecimalRational,
-  calculateBasisPointFee, allocate,
+  add,
+  allocate,
+  calculateBasisPointFee,
+  compare,
+  convert,
+  divRound,
+  formatMoney,
   getCurrency,
+  money,
+  parseDecimalRational,
+  parseMinorUnits,
+  parseMoney,
+  type RoundingMode,
+  subtract,
 } from '../src/index.js';
 
 // Small deterministic PRNG so randomized tests are reproducible.
 function rng(seed: number) {
   let s = seed >>> 0;
-  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 2 ** 32;
+  };
 }
 const randBig = (r: () => number, max: number) => BigInt(Math.floor(r() * max)) * (r() < 0.5 ? -1n : 1n);
 
@@ -48,7 +60,14 @@ describe('parseMoney / formatMoney', () => {
     }
   });
   it('round-trips format(parse(x)) for canonical inputs', () => {
-    for (const [s, c] of [['12.34', 'USD'], ['-0.05', 'USD'], ['0.00', 'USD'], ['7', 'JPY'], ['21000000.00000000', 'BTC'], ['1.000', 'BHD']] as const) {
+    for (const [s, c] of [
+      ['12.34', 'USD'],
+      ['-0.05', 'USD'],
+      ['0.00', 'USD'],
+      ['7', 'JPY'],
+      ['21000000.00000000', 'BTC'],
+      ['1.000', 'BHD'],
+    ] as const) {
       expect(formatMoney(parseMoney(s, c))).toBe(s);
     }
   });
@@ -77,14 +96,25 @@ describe('arithmetic', () => {
 
 describe('divRound', () => {
   const cases: Array<[bigint, bigint, RoundingMode, bigint]> = [
-    [5n, 2n, 'HALF_EVEN', 2n], [7n, 2n, 'HALF_EVEN', 4n], [-5n, 2n, 'HALF_EVEN', -2n], [-7n, 2n, 'HALF_EVEN', -4n],
-    [5n, 2n, 'HALF_UP', 3n], [-5n, 2n, 'HALF_UP', -3n],
-    [7n, 3n, 'DOWN', 2n], [-7n, 3n, 'DOWN', -2n],
-    [7n, 3n, 'UP', 3n], [-7n, 3n, 'UP', -3n],
-    [7n, 3n, 'FLOOR', 2n], [-7n, 3n, 'FLOOR', -3n],
-    [7n, 3n, 'CEIL', 3n], [-7n, 3n, 'CEIL', -2n],
-    [8n, 3n, 'HALF_EVEN', 3n], [6n, 4n, 'HALF_EVEN', 2n], [10n, 4n, 'HALF_EVEN', 2n],
-    [5n, -2n, 'HALF_UP', -3n], [6n, 3n, 'UP', 2n],
+    [5n, 2n, 'HALF_EVEN', 2n],
+    [7n, 2n, 'HALF_EVEN', 4n],
+    [-5n, 2n, 'HALF_EVEN', -2n],
+    [-7n, 2n, 'HALF_EVEN', -4n],
+    [5n, 2n, 'HALF_UP', 3n],
+    [-5n, 2n, 'HALF_UP', -3n],
+    [7n, 3n, 'DOWN', 2n],
+    [-7n, 3n, 'DOWN', -2n],
+    [7n, 3n, 'UP', 3n],
+    [-7n, 3n, 'UP', -3n],
+    [7n, 3n, 'FLOOR', 2n],
+    [-7n, 3n, 'FLOOR', -3n],
+    [7n, 3n, 'CEIL', 3n],
+    [-7n, 3n, 'CEIL', -2n],
+    [8n, 3n, 'HALF_EVEN', 3n],
+    [6n, 4n, 'HALF_EVEN', 2n],
+    [10n, 4n, 'HALF_EVEN', 2n],
+    [5n, -2n, 'HALF_UP', -3n],
+    [6n, 3n, 'UP', 2n],
   ];
   it.each(cases)('divRound(%s, %s, %s) = %s', (n, d, m, want) => {
     expect(divRound(n, d, m)).toBe(want);
@@ -160,7 +190,9 @@ describe('fees and allocation', () => {
       if (weights.every((w) => w === 0n)) weights[0] = 1n;
       const out = allocate(money(total, 'USD'), weights);
       expect(out.reduce((s, m) => s + m.amount, 0n)).toBe(total);
-      out.forEach((m, k) => { if (weights[k] === 0n) expect(m.amount).toBe(0n); });
+      out.forEach((m, k) => {
+        if (weights[k] === 0n) expect(m.amount).toBe(0n);
+      });
     }
   });
 });

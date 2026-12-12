@@ -1,5 +1,5 @@
 import { InvalidAmountError } from './errors.js';
-import { money, assertSameCurrency, type Money } from './money.js';
+import { assertSameCurrency, type Money, money } from './money.js';
 import { divRound, type RoundingMode } from './rounding.js';
 
 export interface BasisPointFee {

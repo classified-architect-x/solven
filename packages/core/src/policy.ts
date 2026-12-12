@@ -18,13 +18,7 @@ import type { TransactionState } from './transaction-state.js';
  */
 export const POLICY_ENGINE_VERSION = 'transfer-policy/1';
 
-export type PolicyDecision =
-  | 'APPROVED_BY_POLICY'
-  | 'REQUIRES_HUMAN_APPROVAL'
-  | 'BLOCKED_BY_POLICY'
-  | 'REJECTED'
-  | 'REVIEW_REQUIRED'
-  | 'DATA_UNAVAILABLE';
+export type PolicyDecision = 'APPROVED_BY_POLICY' | 'REQUIRES_HUMAN_APPROVAL' | 'BLOCKED_BY_POLICY' | 'REJECTED' | 'REVIEW_REQUIRED' | 'DATA_UNAVAILABLE';
 
 type Effect = 'BLOCK' | 'REJECT' | 'DATA' | 'REVIEW' | 'APPROVAL';
 
@@ -180,7 +174,8 @@ export function evaluateTransferPolicy(input: TransferPolicyInput): PolicyResult
     if (amt.amount > limits.perTransactionMax) fail('limits.per_transaction', 'BLOCK', `Amount exceeds per-transaction limit of ${fmt(limits.perTransactionMax)}.`);
     else pass('limits.per_transaction', `Within per-transaction limit of ${fmt(limits.perTransactionMax)}.`);
     if (input.usedToday === undefined) fail('limits.daily', 'DATA', 'Daily usage could not be computed.');
-    else if (input.usedToday + amt.amount > limits.dailyMax) fail('limits.daily', 'BLOCK', `Would exceed daily limit of ${fmt(limits.dailyMax)} (already used ${fmt(input.usedToday)}).`);
+    else if (input.usedToday + amt.amount > limits.dailyMax)
+      fail('limits.daily', 'BLOCK', `Would exceed daily limit of ${fmt(limits.dailyMax)} (already used ${fmt(input.usedToday)}).`);
     else pass('limits.daily', `Within daily limit of ${fmt(limits.dailyMax)}.`);
   }
 
@@ -227,9 +222,7 @@ export function evaluateTransferPolicy(input: TransferPolicyInput): PolicyResult
       why = autoAllowed ? '' : `amount above user self-authorisation limit of ${fmt(limits.userAutoApproveMax)} or actor lacks transactions:execute`;
     } else if (actor.autonomyLevel === 4) {
       const a = input.automation;
-      autoAllowed =
-        !!a && a.recipientAllowlisted && a.withinTimeWindow &&
-        actor.permissions.has('transactions:execute') && amt.amount <= limits.agentAutomationMax;
+      autoAllowed = !!a && a.recipientAllowlisted && a.withinTimeWindow && actor.permissions.has('transactions:execute') && amt.amount <= limits.agentAutomationMax;
       why = autoAllowed ? '' : 'level-4 automation guardrails (allowlist, time window, automation limit) not all satisfied';
     } else {
       why = `agent autonomy level ${actor.autonomyLevel ?? 'unset'} requires human approval`;
