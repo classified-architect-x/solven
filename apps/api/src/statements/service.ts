@@ -30,6 +30,8 @@ interface Account {
   readonly currency: string;
   readonly bankAccount: string | undefined;
   readonly remembered: { columns: string[]; skip: number; layout: CsvLayout } | null;
+  /** Read directly from a connected bank, so files would only bring the same lines in other words. */
+  readonly fed: boolean;
   /** The period covered so far, and whether it began with a balance from the bank. */
   readonly history: { hasOpening: boolean; from: string; to: string } | null;
 }
@@ -43,9 +45,26 @@ interface Plan {
   readonly gapAfter: bigint | null;
 }
 
+export interface Kept {
+  readonly id: string;
+  readonly added: number;
+  readonly known: number;
+  readonly leftOut: number;
+  readonly matched: number;
+}
+export type BankOutcome =
+  | ({ readonly outcome: 'kept' } & Kept)
+  | { readonly outcome: 'nothing_new' }
+  /** The bank no longer shows lines that it showed before. */
+  | { readonly outcome: 'history_changed'; readonly missing: number };
+
 const SHOWN = 300;
-const FIAT = listCurrencies()
-  .filter((c) => c.kind === 'fiat')
+/** Asked again each time, because banks post some lines late. */
+const OVERLAP_DAYS = 14;
+const isFiat = (code: string | undefined) => code !== undefined && getCurrency(code).kind === 'fiat';
+/** Ordinary currencies, and the test money that stands in for them. */
+const CURRENCIES = listCurrencies()
+  .filter((c) => isFiat(c.code) || isFiat(c.standsFor))
   .map((c) => c.code);
 
 /**
@@ -76,15 +95,17 @@ export class StatementService {
         gap: string | null;
         open_lines: number;
         overdue: number;
+        fed: boolean;
       }>(
         `select a.id, a.code, a.name, a.currency, a.status, sa.account_hint as hint, s.imports, s.covered_to::text, statement_gap(a.id)::text as gap,
                 (select count(*)::int from statement_lines l where l.ledger_account_id = a.id and l.match_id is null) as open_lines,
-                (select count(*)::int from entries_not_on_statement(a.id)) as overdue
+                (select count(*)::int from entries_not_on_statement(a.id)) as overdue,
+                exists (select 1 from bank_feeds b where b.ledger_account_id = a.id and b.status = 'active') as fed
          from ledger_accounts a left join statement_accounts sa on sa.ledger_account_id = a.id
          cross join lateral (select count(*)::int as imports, max(x.ends_on) as covered_to from statements x where x.ledger_account_id = a.id) s
          where a.org_id = $1 and a.type in ('ASSET', 'LIABILITY') and a.currency = any($2) and (a.status = 'active' or s.imports > 0)
          order by a.code limit 1000`,
-        [orgId, FIAT],
+        [orgId, CURRENCIES],
       );
       return rows.map((r) => ({
         id: r.id,
@@ -98,6 +119,7 @@ export class StatementService {
         gap: r.gap === null ? null : toDTO(money(BigInt(r.gap), r.currency)),
         openLines: r.open_lines,
         overdueEntries: r.overdue,
+        readFromBank: r.fed,
       }));
     });
   }
@@ -218,69 +240,125 @@ export class StatementService {
       const account = await this.#account(tx, orgId, id, true);
       const reading = this.#read(account, file);
       if (!reading.statement) throw unreadable(reading.csv?.problem ?? 'This file cannot be read.');
-      const { statement, comparison, from, to } = await this.#plan(tx, orgId, account, reading.statement);
-      if (comparison.suspected.length && !file.suspected)
+      const plan = await this.#plan(tx, orgId, account, reading.statement);
+      if (plan.comparison.suspected.length && !file.suspected)
         throw new AppError(409, 'SUSPECTED_DUPLICATES', 'Some lines look like ones you already have, described differently. Say whether to leave them out or add them.');
-      const lines = file.suspected === 'add' ? [...comparison.fresh, ...comparison.suspected.map((s) => s.line)] : comparison.fresh;
-      const laterBalance = statement.closing && (!account.history || statement.closing.on > account.history.to);
-      if (!lines.length && !laterBalance) throw new AppError(409, 'NOTHING_NEW', 'Everything in this file was imported before.');
-
-      const statementId = randomUUID();
-      const fileHash = createHash('sha256').update(Buffer.from(file.content, 'base64')).digest('hex');
-      await tx.query(
-        `insert into statements (id, org_id, ledger_account_id, format, file_name, file_hash, starts_on, ends_on, opening, closing, closing_on, checked, added, imported_by)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-        [
-          statementId,
-          orgId,
-          id,
-          statement.format,
-          shownName(file.name, statement.account),
-          fileHash,
-          from,
-          to,
-          statement.opening?.toString() ?? null,
-          statement.closing?.amount.toString() ?? null,
-          statement.closing?.on ?? null,
-          statement.checked,
-          lines.length,
-          session.userId,
-        ],
-      );
-      // What was there before the first statement is part of the balance, and needs explaining like any other line.
-      if (!account.history && statement.opening)
-        await tx.query(
-          `insert into statement_lines (org_id, ledger_account_id, statement_id, kind, happened_on, amount, description, fingerprint, occurrence)
-           values ($1, $2, $3, 'opening', $4, $5, 'Balance before the first statement', 'opening', 1)`,
-          [orgId, id, statementId, from, statement.opening.toString()],
-        );
-      await tx.query(
-        `insert into statement_lines (org_id, ledger_account_id, statement_id, happened_on, amount, description, fingerprint, occurrence)
-         select $1, $2, $3, * from unnest($4::date[], $5::numeric[], $6::text[], $7::text[], $8::int[])`,
-        [
-          orgId,
-          id,
-          statementId,
-          lines.map((l) => l.date),
-          lines.map((l) => l.amount.toString()),
-          lines.map((l) => l.description),
-          lines.map((l) => l.fingerprint),
-          lines.map((l) => l.occurrence),
-        ],
-      );
-      await this.#remember(tx, orgId, account, reading, statement);
-      const matched = await this.#matchCertain(tx, orgId, id, session.userId);
-      await audit(tx, meta, {
-        orgId,
-        userId: session.userId,
-        action: 'statement.imported',
-        targetType: 'ledger_account',
-        targetId: id,
-        // Not the file's name: banks put account numbers in it, and the audit trail is for ever.
-        detail: { statementId, format: statement.format, fileHash, from, to, added: lines.length, known: comparison.known, matched },
-      });
-      return { id: statementId, added: lines.length, known: comparison.known, leftOut: file.suspected === 'add' ? 0 : comparison.suspected.length, matched };
+      const { closing } = plan.statement;
+      const laterBalance = closing && (!account.history || closing.on > account.history.to);
+      if (!linesToKeep(plan, file.suspected).length && !laterBalance) throw new AppError(409, 'NOTHING_NEW', 'Everything in this file was imported before.');
+      const source = {
+        name: shownName(file.name, plan.statement.account),
+        hash: createHash('sha256').update(Buffer.from(file.content, 'base64')).digest('hex'),
+      };
+      const kept = await this.#keep(tx, orgId, account, plan, file.suspected, source, session.userId, meta);
+      await this.#remember(tx, orgId, account, reading, plan.statement);
+      return kept;
     });
+  }
+
+  /**
+   * Keep what a connected bank sent, through the same checks as an imported file. The caller has
+   * checked who asks; `userId` is null when SOLVEN read it by itself.
+   */
+  async addFromBank(orgId: string, id: string, statement: Statement, options: { name: string; userId: string | null }, meta: RequestMeta): Promise<BankOutcome> {
+    return this.#deps.db.transaction({ orgId, ...(options.userId ? { userId: options.userId } : {}) }, async (tx) => {
+      const account = await this.#account(tx, orgId, id, true);
+      if (statement.currency !== account.currency) throw new AppError(422, 'CURRENCY_MISMATCH', 'The bank keeps this account in another currency.');
+      const missing = await changedHistory(tx, orgId, id, statement);
+      if (missing) return { outcome: 'history_changed', missing };
+      if (!statement.lines.length && !statement.closing) return { outcome: 'nothing_new' };
+      const plan = await this.#plan(tx, orgId, account, statement);
+      const { fresh, suspected } = plan.comparison;
+      if (suspected.length) return { outcome: 'history_changed', missing: suspected.length };
+      // Once a day is enough to note that nothing happened.
+      if (!fresh.length && !(statement.closing && plan.to > (account.history?.to ?? ''))) return { outcome: 'nothing_new' };
+      const hash = createHash('sha256')
+        .update(JSON.stringify([statement.from, statement.to, statement.lines.map((l) => [l.date, l.amount.toString(), l.description, l.bankId])]))
+        .digest('hex');
+      const kept = await this.#keep(tx, orgId, account, plan, undefined, { name: options.name, hash }, options.userId, meta);
+      await this.#remember(tx, orgId, account, null, statement);
+      return { outcome: 'kept', ...kept };
+    });
+  }
+
+  /** The first day to ask a connected bank for, so that what it sends overlaps with what is here. */
+  async readFrom(tx: Tx, orgId: string, id: string, startsOn: string): Promise<string> {
+    const { history } = await this.#account(tx, orgId, id);
+    if (!history) return startsOn;
+    const { rows } = await tx.query<{ last: string | null }>(
+      `select max(happened_on)::text as last from statement_lines where org_id = $1 and ledger_account_id = $2 and kind = 'line'`,
+      [orgId, id],
+    );
+    const overlap = [addDays(history.to, -OVERLAP_DAYS), rows[0]?.last ?? history.to].sort()[0] as string;
+    return [overlap, history.from].sort()[1] as string;
+  }
+
+  /** Store a statement's new lines and match what leaves no doubt. */
+  async #keep(
+    tx: Tx,
+    orgId: string,
+    account: Account,
+    plan: Plan,
+    suspected: 'leave_out' | 'add' | undefined,
+    source: { name: string; hash: string },
+    userId: string | null,
+    meta: RequestMeta,
+  ): Promise<Kept> {
+    const { statement, comparison, from, to } = plan;
+    const lines = linesToKeep(plan, suspected);
+    const statementId = randomUUID();
+    await tx.query(
+      `insert into statements (id, org_id, ledger_account_id, format, file_name, file_hash, starts_on, ends_on, opening, closing, closing_on, checked, added, imported_by)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      [
+        statementId,
+        orgId,
+        account.id,
+        statement.format,
+        source.name,
+        source.hash,
+        from,
+        to,
+        statement.opening?.toString() ?? null,
+        statement.closing?.amount.toString() ?? null,
+        statement.closing?.on ?? null,
+        statement.checked,
+        lines.length,
+        userId,
+      ],
+    );
+    // What was there before the first statement is part of the balance, and needs explaining like any other line.
+    if (!account.history && statement.opening)
+      await tx.query(
+        `insert into statement_lines (org_id, ledger_account_id, statement_id, kind, happened_on, amount, description, fingerprint, occurrence)
+         values ($1, $2, $3, 'opening', $4, $5, 'Balance before the first statement', 'opening', 1)`,
+        [orgId, account.id, statementId, from, statement.opening.toString()],
+      );
+    await tx.query(
+      `insert into statement_lines (org_id, ledger_account_id, statement_id, happened_on, amount, description, fingerprint, occurrence)
+       select $1, $2, $3, * from unnest($4::date[], $5::numeric[], $6::text[], $7::text[], $8::int[])`,
+      [
+        orgId,
+        account.id,
+        statementId,
+        lines.map((l) => l.date),
+        lines.map((l) => l.amount.toString()),
+        lines.map((l) => l.description),
+        lines.map((l) => l.fingerprint),
+        lines.map((l) => l.occurrence),
+      ],
+    );
+    const matched = await this.#matchCertain(tx, orgId, account.id, userId);
+    await audit(tx, meta, {
+      orgId,
+      userId: userId ?? undefined,
+      action: 'statement.imported',
+      targetType: 'ledger_account',
+      targetId: account.id,
+      // Not the file's name: banks put account numbers in it, and the audit trail is for ever.
+      detail: { statementId, format: statement.format, fileHash: source.hash, from, to, added: lines.length, known: comparison.known, matched },
+    });
+    return { id: statementId, added: lines.length, known: comparison.known, leftOut: suspected === 'add' ? 0 : comparison.suspected.length, matched };
   }
 
   /** Make every match that leaves no doubt, as after an import. */
@@ -427,6 +505,33 @@ export class StatementService {
     });
   }
 
+  /** Take back every import of an account, newest first. */
+  async removeAll(session: Session, orgId: string, id: string, meta: RequestMeta): Promise<{ removed: number }> {
+    return inOrganisation(this.#deps, session, orgId, 'ledger:post', async (tx) => {
+      await this.#account(tx, orgId, id, true);
+      const matches = await tx.query<{ id: string }>('select id from statement_matches where org_id = $1 and ledger_account_id = $2 and undone_at is null', [orgId, id]);
+      await undoMatches(
+        tx,
+        orgId,
+        matches.rows.map((m) => m.id),
+        session.userId,
+      );
+      const { rows } = await tx.query<{ id: string }>('select id from statements where org_id = $1 and ledger_account_id = $2 order by imported_at desc', [orgId, id]);
+      for (const s of rows) await tx.query('delete from statements where org_id = $1 and id = $2', [orgId, s.id]);
+      await tx.query('delete from statement_accounts where org_id = $1 and ledger_account_id = $2', [orgId, id]);
+      if (rows.length)
+        await audit(tx, meta, {
+          orgId,
+          userId: session.userId,
+          action: 'statement.all_removed',
+          targetType: 'ledger_account',
+          targetId: id,
+          detail: { removed: rows.length, matchesUndone: matches.rows.length },
+        });
+      return { removed: rows.length };
+    });
+  }
+
   /** `change`: hold the account, so that two people cannot work on it at the same moment. */
   async #account(tx: Tx, orgId: string, id: string, change = false): Promise<Account> {
     if (change) await lockAccounts(tx, orgId, [id]);
@@ -438,11 +543,13 @@ export class StatementService {
       account_envelope: string | null;
       csv_layout: Account['remembered'];
       has_opening: boolean | null;
+      fed: boolean;
       starts_on: string | null;
       ends_on: string | null;
     }>(
       `select a.name, a.type, a.currency, a.status, sa.account_envelope, sa.csv_layout, s.starts_on::text, s.ends_on::text,
-              (select f.opening is not null from statements f where f.ledger_account_id = a.id order by f.imported_at limit 1) as has_opening
+              (select f.opening is not null from statements f where f.ledger_account_id = a.id order by f.imported_at limit 1) as has_opening,
+              exists (select 1 from bank_feeds b where b.ledger_account_id = a.id and b.status = 'active') as fed
        from ledger_accounts a left join statement_accounts sa on sa.ledger_account_id = a.id
        cross join lateral (select min(x.starts_on) as starts_on, max(x.ends_on) as ends_on from statements x where x.ledger_account_id = a.id) s
        where a.org_id = $1 and a.id = $2`,
@@ -450,7 +557,7 @@ export class StatementService {
     );
     const a = rows[0];
     if (!a) throw notFound('Account');
-    if ((a.type !== 'ASSET' && a.type !== 'LIABILITY') || !FIAT.includes(a.currency))
+    if ((a.type !== 'ASSET' && a.type !== 'LIABILITY') || !CURRENCIES.includes(a.currency))
       throw new AppError(422, 'NOT_A_BANK_ACCOUNT', 'Statements belong to a bank account or credit card: an asset or liability account in an ordinary currency.');
     if (change && a.status !== 'active') throw new AppError(409, 'ACCOUNT_CLOSED', 'This account is closed.');
     return {
@@ -459,11 +566,13 @@ export class StatementService {
       currency: a.currency,
       bankAccount: a.account_envelope ? open(this.#keyring, a.account_envelope, secretContext.statementAccount(orgId, id)) : undefined,
       remembered: a.csv_layout,
+      fed: a.fed,
       history: a.starts_on && a.ends_on ? { hasOpening: a.has_opening ?? false, from: a.starts_on, to: a.ends_on } : null,
     };
   }
 
   #read(account: Account, file: StatementFile): Reading {
+    if (account.fed) throw new AppError(409, 'READ_FROM_BANK', 'SOLVEN reads this account directly from the bank, so it needs no files.');
     const bytes = Buffer.from(file.content, 'base64');
     if (bytes.toString('base64') !== file.content) throw unreadable('This file did not arrive whole. Try again.');
     const ctx: ReadContext = {
@@ -533,9 +642,9 @@ export class StatementService {
     return newest.amount - BigInt(rows[0]?.total ?? '0') - sum(comparison.fresh.filter((l) => l.date <= newest.on));
   }
 
-  async #remember(tx: Tx, orgId: string, account: Account, reading: Reading, statement: Statement): Promise<void> {
+  async #remember(tx: Tx, orgId: string, account: Account, reading: Reading | null, statement: Statement): Promise<void> {
     const envelope = !account.bankAccount && statement.account ? seal(this.#keyring, statement.account, secretContext.statementAccount(orgId, account.id)) : null;
-    const layout = reading.csv && { columns: reading.csv.columns, skip: reading.csv.guessed.skip, layout: reading.csv.layout };
+    const layout = reading?.csv && { columns: reading.csv.columns, skip: reading.csv.guessed.skip, layout: reading.csv.layout };
     await tx.query(
       `insert into statement_accounts (ledger_account_id, org_id, account_envelope, key_id, account_hint, csv_layout) values ($1, $2, $3, $4, $5, $6)
        on conflict (ledger_account_id) do update set
@@ -543,15 +652,26 @@ export class StatementService {
          key_id = coalesce(statement_accounts.key_id, excluded.key_id),
          account_hint = coalesce(statement_accounts.account_hint, excluded.account_hint),
          csv_layout = coalesce(excluded.csv_layout, statement_accounts.csv_layout)`,
-      [account.id, orgId, envelope, envelope && envelopeKeyId(envelope), envelope && hint(statement.account as string), layout && JSON.stringify(layout)],
+      [account.id, orgId, envelope, envelope && envelopeKeyId(envelope), envelope && hint(statement.account as string), layout ? JSON.stringify(layout) : null],
     );
   }
 
-  async #matchCertain(tx: Tx, orgId: string, id: string, userId: string): Promise<number> {
+  async #matchCertain(tx: Tx, orgId: string, id: string, userId: string | null): Promise<number> {
     const matches = certainMatches(await openBankLines(tx, orgId, id), await openBookLines(tx, orgId, id));
     await saveMatches(tx, orgId, id, userId, 'automatic', matches);
     return matches.length;
   }
+}
+
+const linesToKeep = ({ comparison }: Plan, suspected: 'leave_out' | 'add' | undefined) =>
+  suspected === 'add' ? [...comparison.fresh, ...comparison.suspected.map((s) => s.line)] : comparison.fresh;
+
+/** How many lines that this bank sent before, for the same days, it does not send any more. Booked lines never vanish. */
+async function changedHistory(tx: Tx, orgId: string, id: string, statement: Statement): Promise<number> {
+  if (!statement.from) return 0;
+  const sent = new Set(mark(statement.lines).map((l) => `${l.fingerprint}:${l.occurrence}`));
+  const before = (await storedLines(tx, orgId, id, 'bank', statement.from, statement.to ?? statement.from)).filter((l) => !l.otherFormat);
+  return before.filter((l) => !sent.has(`${l.fingerprint}:${l.occurrence}`)).length;
 }
 
 /** Banks like to put the account number in the name of the file. Its last characters are enough. */

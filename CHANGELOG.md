@@ -6,6 +6,8 @@ Notable changes, newest first. There has been no release yet.
 
 ### Added
 
+- Bank connections: read accounts, transactions and balances of the Investec test bank, every 4 hours, for reading only and in test money (`TZAR`)
+- Remove every import of an account at once
 - Bank statements: import CSV, OFX, camt.053 and MT940 files, compare them with the ledger, match or record each line, and alerts about what does not fit
 - Ledger entries can carry the day something happened, if that was before it was written down
 - Automatic tracking: open payments and wallets are followed in the background, and confirmed outcomes are recorded without anyone asking

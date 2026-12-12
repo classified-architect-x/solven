@@ -17,6 +17,8 @@ export type AlertKind =
   | 'statement_gap'
   | 'entry_not_on_statement'
   | 'statement_unexplained'
+  | 'bank_feed_stopped'
+  | 'bank_feed_failing'
   | 'security_event';
 
 export type TrackingState = 'on' | 'late' | 'paused' | 'off';
@@ -71,6 +73,9 @@ interface AlertRow {
   gap: string | null;
   open_lines: number | null;
   overdue: number | null;
+  feed_account: string | null;
+  feed_account_id: string | null;
+  feed_note: string | null;
 }
 
 export class AlertService {
@@ -88,6 +93,7 @@ export class AlertService {
         `select a.id, a.kind, k.severity, k.audience, k.stays, a.subject_id, a.detail, a.opened_at, u.display_name as who,
                 t.reference, t.amount::text, t.currency, t.state, t.provider, t.outcome_note, b.name as recipient,
                 w.name as wallet, (w.confirmed + w.pending - account_balance(w.ledger_account_id))::text as difference, w.currency as wallet_currency,
+                f.ledger_account_id as feed_account_id, f.note as feed_note, fa.name as feed_account,
                 s.name as account, s.currency as account_currency,
                 case a.kind when 'statement_gap' then statement_gap(s.id)::text end as gap,
                 case a.kind when 'entry_not_on_statement' then (select count(*)::int from entries_not_on_statement(s.id)) end as overdue,
@@ -97,6 +103,8 @@ export class AlertService {
          left join beneficiaries b on b.id = t.beneficiary_id
          left join bitcoin_wallets w on a.kind = 'wallet_differs' and w.id::text = a.subject_id
          left join ledger_accounts s on a.kind in ('statement_gap', 'entry_not_on_statement', 'statement_unexplained') and s.id::text = a.subject_id
+         left join bank_feeds f on a.kind like 'bank\\_feed\\_%' and f.id::text = a.subject_id
+         left join ledger_accounts fa on fa.id = f.ledger_account_id
          left join users u on a.kind = 'security_event' and u.id::text = a.detail ->> 'userId'
          where a.org_id = $1 and a.closed_at is null and k.audience = any($2)
          order by array_position(array['critical', 'warning', 'info'], k.severity), a.opened_at desc limit 200`,
@@ -162,6 +170,7 @@ const WAITING: Partial<Record<TransactionState, string>> = {
 function linkOf(r: AlertRow): string {
   if (r.kind === 'wallet_differs') return 'bitcoin';
   if (r.kind === 'security_event') return 'security';
+  if (r.feed_account_id) return `statements/${r.feed_account_id}`;
   return `${r.account ? 'statements' : 'transactions'}/${r.subject_id}`;
 }
 
@@ -175,6 +184,8 @@ function describe(r: AlertRow): string {
     const size = formatMoney(money(difference < 0n ? -difference : difference, r.wallet_currency ?? 'BTC'));
     return `${r.wallet} holds ${size} ${r.wallet_currency} ${difference < 0n ? 'less' : 'more'} than the ledger says. Post an entry that explains it.`;
   }
+  if (r.kind === 'bank_feed_stopped') return `${r.feed_account} is no longer read from the bank, because something needs you. ${r.feed_note ?? ''}`.trim();
+  if (r.kind === 'bank_feed_failing') return `${r.feed_account} could not be read from the bank for more than six hours. ${r.feed_note ?? ''} SOLVEN keeps trying.`;
   const count = (n: number | null, one: string, many: string) => `${n ?? 0} ${n === 1 ? one : many}`;
   if (r.kind === 'statement_gap')
     return `The statements imported for ${r.account} do not add up: ${formatMoney(money(BigInt(r.gap ?? '0'), r.account_currency ?? 'USD')).replace('-', '')} ${r.account_currency} is missing or counted twice. A statement in between may not have been imported.`;

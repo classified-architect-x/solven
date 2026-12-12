@@ -32,7 +32,8 @@ SOLVEN is one Node.js application backed by PostgreSQL. The reasoning is in [ADR
 | Integrations | `apps/api/src/payments/provider.ts` is the interface, `connections.ts` chooses one | A simulator, and Bitcoin |
 | Bitcoin | `apps/api/src/bitcoin`, migration 0005 | Reads real and test networks; pays on the test network only |
 | Bank statements | `apps/api/src/statements`, migration 0007 | Reads four file formats and compares them with the ledger |
-| Observer | `apps/api/src/tracker.ts`, `alerts.ts`, migration 0006 | Follows payments and wallets, raises alerts. No market data yet |
+| Bank connections | `apps/api/src/banks`, migration 0008 | Reads one test bank; `bank.ts` is the interface and has no way to pay |
+| Observer | `apps/api/src/tracker.ts`, `alerts.ts`, migration 0006 | Follows payments, wallets and connected banks, raises alerts. No market data yet |
 | Core, Intelligence | none | Not built |
 
 ## Rules that hold everywhere
@@ -69,7 +70,8 @@ A Bitcoin payment adds steps between 4 and 6. "Executing" prepares an unsigned p
 
 ## Adding things later
 
-- **An AI provider, bank or chain** becomes an adapter behind a shared interface. The core must not learn a vendor's name.
+- **A bank** becomes a `Bank` in `apps/api/src/banks`; see [BANK_CONNECTIONS.md](BANK_CONNECTIONS.md).
+- **An AI provider or chain** becomes an adapter behind a shared interface. The core must not learn a vendor's name.
 - **A statement format** becomes a reader in `apps/api/src/statements` that returns the same `Statement` as the others. Duplicates, matching and checks then work unchanged.
 - **A background job** goes through an outbox table written in the same transaction as the change.
 - **A new algorithm** becomes a suite in `apps/api/src/security/envelope.ts`; existing envelopes keep working.

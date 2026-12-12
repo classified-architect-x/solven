@@ -17,6 +17,9 @@ import { AlertSender } from '../alert-sender.js';
 import { AlertService } from '../alerts.js';
 import { SecurityLog } from '../audit.js';
 import { AuthService } from '../auth/service.js';
+import type { Bank } from '../banks/bank.js';
+import { investec } from '../banks/investec.js';
+import { BankService } from '../banks/service.js';
 import { BitcoinChain } from '../bitcoin/chain.js';
 import { BITCOIN_NETWORK_IDS, BITCOIN_NETWORKS } from '../bitcoin/network.js';
 import { BitcoinProvider } from '../bitcoin/provider.js';
@@ -40,6 +43,7 @@ import { Tracker } from '../tracker.js';
 import { type App, cookieName, metaOf, type Services } from './context.js';
 import { accountRoutes } from './routes/account.js';
 import { alertRoutes } from './routes/alerts.js';
+import { bankRoutes } from './routes/banks.js';
 import { bitcoinRoutes } from './routes/bitcoin.js';
 import { financeRoutes } from './routes/finance.js';
 import { healthRoutes } from './routes/health.js';
@@ -57,6 +61,8 @@ export interface AppOptions {
   readonly paymentProvider?: PaymentProvider;
   /** Defaults to the networks named in the configuration. */
   readonly bitcoinChains?: BitcoinChains;
+  /** Banks that can be connected. Defaults to every one that SOLVEN knows. */
+  readonly banks?: readonly Bank[];
   /** Folder holding the built web interface. Without it, only the API is served. */
   readonly webRoot?: string;
   /** Requests per minute from one address: overall, on sign-in style routes, and on routes that ask outside services or read whole files. */
@@ -95,6 +101,8 @@ export async function buildApp(options: AppOptions): Promise<App> {
   const connections = new PaymentConnections(options.paymentProvider ?? new SimulatedProvider(db), bitcoinProviders);
   const payments = new PaymentService(access, keyring, connections, app.log);
   const bitcoin = new BitcoinService(access, keyring, chains, payments);
+  const statements = new StatementService(access, keyring);
+  const banks = new BankService(access, keyring, statements, options.banks ?? [investec()]);
   const services: Services = {
     config,
     db,
@@ -108,12 +116,13 @@ export async function buildApp(options: AppOptions): Promise<App> {
     supply: new SupplyService(access, payments),
     bitcoin,
     alerts: new AlertService(access, config.tracking),
-    statements: new StatementService(access, keyring),
+    statements,
+    banks,
     signInRateLimit: limits.signIn,
     outsideRateLimit: limits.outside,
   };
 
-  const tracker = new Tracker({ db, payments, bitcoin, sender: config.alertUrl ? new AlertSender(config.alertUrl) : undefined, log: app.log });
+  const tracker = new Tracker({ db, payments, bitcoin, banks, sender: config.alertUrl ? new AlertSender(config.alertUrl) : undefined, log: app.log });
   app.decorate('tracker', tracker);
   if (config.tracking) app.addHook('onListen', async () => tracker.start(TRACK_EVERY_MS));
   app.addHook('preClose', () => tracker.stop());
@@ -211,6 +220,7 @@ export async function buildApp(options: AppOptions): Promise<App> {
   await app.register(async (scope) => alertRoutes(scope as unknown as App, services), { prefix: '/v1' });
   await app.register(async (scope) => bitcoinRoutes(scope as unknown as App, services), { prefix: '/v1' });
   await app.register(async (scope) => statementRoutes(scope as unknown as App, services), { prefix: '/v1' });
+  await app.register(async (scope) => bankRoutes(scope as unknown as App, services), { prefix: '/v1' });
   if (options.webRoot) await webRoutes(app, options.webRoot);
   app.get('/openapi.json', { config: { access: 'public' }, schema: { hide: true } }, async (_req, reply) => reply.send(app.swagger()));
 

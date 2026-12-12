@@ -188,13 +188,13 @@ Reviewed with every change to authentication, permissions, cryptography, money m
 
 ## 19. Malicious integrations
 
-- **Attack surface:** Bitcoin data sources; later, banks and other providers
+- **Attack surface:** Bitcoin data sources, connected banks; later, other providers
 - **Security boundary:** Provider → SOLVEN
-- **Potential impact:** False balances or confirmations, excessive fees
-- **Prevention:** Strict schemas; no redirects; size and time limits; coins checked against their original transactions; fees capped by the approved limit; final only when every source agrees
-- **Detection:** `bitcoin.source_wrong` is critical; sources that disagree are shown; wallet and ledger differences are shown
+- **Potential impact:** False balances or confirmations, excessive fees, hidden or invented bank transactions, misuse of bank keys
+- **Prevention:** Strict schemas; no redirects; size and time limits; coins checked against their original transactions; fees capped by the approved limit; final only when every source agrees. Banks: no way to pay exists; fixed addresses; keys encrypted and never logged; running balances checked; another account's data refused
+- **Detection:** `bitcoin.source_wrong` is critical; sources that disagree are shown; wallet and ledger differences are shown; a bank that changes its history stops the reading and raises an alert
 - **Recovery:** Freeze the provider; replace the source in the configuration
-- **Residual risk:** All sources could lie together, or there may be only one. A source can hide coins, which lowers a balance but cannot spend anything
+- **Residual risk:** Stolen bank keys can be used elsewhere with all the rights the bank gave them, so use keys that can only read. All Bitcoin sources could lie together, or there may be only one. A source can hide coins, which lowers a balance but cannot spend anything
 
 ## 20. Blockchain-specific threats
 

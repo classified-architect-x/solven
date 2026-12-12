@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { type Account, type BankLine, call, type LedgerLine, type Money, type MoneyLine, type StatementAccount, type StatementDetail } from '../api';
 import { Amount, Dialog, Field, Form, Loaded, onDay, Page, Panel, Select, Tag, total, useApp, useLoad, when } from '../ui';
+import { ReadFromBank, useConnections } from './banks';
 import { ImportStatement } from './statement-import';
 
 /** #/statements shows every account, #/statements/<id> one of them. */
@@ -10,7 +11,7 @@ export function Statements() {
   const [importing, setImporting] = useState(false);
   const chosen = location.hash.split('/')[2];
   if (chosen) return <OneAccount key={chosen} id={chosen} accounts={accounts.data?.accounts ?? []} />;
-  const usable = (accounts.data?.accounts ?? []).filter((a) => a.status === 'active');
+  const usable = (accounts.data?.accounts ?? []).filter((a) => a.status === 'active' && !a.readFromBank);
   return (
     <Page
       title="Bank statements"
@@ -97,15 +98,20 @@ function OneAccount({ id, accounts }: { id: string; accounts: StatementAccount[]
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState('');
   const account = accounts.find((a) => a.id === id);
+  const connections = useConnections();
+  const connection = connections.data?.connections.find((c) => c.feeds.some((f) => f.ledgerAccountId === id));
+  const feed = connection?.feeds.find((f) => f.ledgerAccountId === id);
   return (
     <Page
       title={detail.data?.account.name ?? 'Bank statements'}
       actions={
         <>
           <a href="#/statements">All accounts</a>
-          <button type="button" className="primary" disabled={account?.status !== 'active'} onClick={() => setImporting(true)}>
-            Import a statement
-          </button>
+          {!feed && (
+            <button type="button" className="primary" disabled={account?.status !== 'active'} onClick={() => setImporting(true)}>
+              Import a statement
+            </button>
+          )}
         </>
       }
     >
@@ -113,6 +119,15 @@ function OneAccount({ id, accounts }: { id: string; accounts: StatementAccount[]
         <p className="notice" role="status">
           {notice}
         </p>
+      )}
+      {connection && feed && (
+        <ReadFromBank
+          connection={connection}
+          feed={feed}
+          reload={async () => {
+            await Promise.all([detail.reload(), connections.reload()]);
+          }}
+        />
       )}
       <Loaded from={detail}>
         {(d) => (
@@ -125,7 +140,7 @@ function OneAccount({ id, accounts }: { id: string; accounts: StatementAccount[]
                 <Imports d={d} base={base} reload={detail.reload} />
               </>
             ) : (
-              <p className="muted">No statement has been imported for this account yet.</p>
+              <p className="muted">{feed ? 'The bank has sent nothing that is finished yet.' : 'No statement has been imported for this account yet.'}</p>
             )}
           </>
         )}
@@ -523,10 +538,23 @@ function Matched({ d, base, reload }: Shared) {
   );
 }
 
+const SHOWN_IMPORTS = 20;
+
 function Imports({ d, base, reload }: Shared) {
   const [removing, setRemoving] = useState<StatementDetail['imports'][number]>();
+  const [removingAll, setRemovingAll] = useState(false);
   return (
-    <Panel title="Imported files" flush>
+    <Panel
+      title="Imports"
+      flush
+      actions={
+        d.imports.length > 1 && (
+          <button type="button" className="plain" onClick={() => setRemovingAll(true)}>
+            Remove all
+          </button>
+        )
+      }
+    >
       <table>
         <thead>
           <tr>
@@ -539,11 +567,11 @@ function Imports({ d, base, reload }: Shared) {
           </tr>
         </thead>
         <tbody>
-          {d.imports.map((i) => (
+          {d.imports.slice(0, SHOWN_IMPORTS).map((i) => (
             <tr key={i.id}>
               <td>
                 {i.fileName}
-                <div className="small muted">{i.format}</div>
+                {i.format !== 'bank' && <div className="small muted">{i.format}</div>}
               </td>
               <td>
                 {onDay(i.from)} to {onDay(i.to)}
@@ -566,6 +594,23 @@ function Imports({ d, base, reload }: Shared) {
           ))}
         </tbody>
       </table>
+      {d.imports.length > SHOWN_IMPORTS && <p className="empty small">Showing the newest {SHOWN_IMPORTS}.</p>}
+      {removingAll && (
+        <Dialog title="Remove every import" onClose={() => setRemovingAll(false)}>
+          <p className="muted">
+            All statement lines of this account and their matches go. Entries already posted to the ledger stay there. You can import or read everything again later.
+          </p>
+          <Form
+            label="Remove all"
+            tone="danger"
+            submit={async () => {
+              await call('DELETE', `${base}/imports`);
+              setRemovingAll(false);
+              await reload();
+            }}
+          />
+        </Dialog>
+      )}
       {removing && (
         <Dialog title="Remove this import" onClose={() => setRemoving(undefined)}>
           <p>

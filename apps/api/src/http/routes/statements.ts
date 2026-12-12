@@ -51,6 +51,7 @@ export async function statementRoutes(app: App, { statements, outsideRateLimit }
     gap: Money.nullable().describe("The bank's balance less what the imported lines add up to. Null: the bank gave no balance"),
     openLines: n.describe('On the statement, not in the ledger'),
     overdueEntries: n.describe('In the ledger, and by now the statement should have shown them'),
+    readFromBank: z.boolean().describe('Read directly from a connected bank, so it takes no files'),
   });
   app.get(
     `${base}/statements`,
@@ -103,7 +104,7 @@ export async function statementRoutes(app: App, { statements, outsideRateLimit }
       z.object({
         id: z.uuid(),
         fileName: z.string(),
-        format: Format,
+        format: z.enum([...Format.options, 'bank']).describe('"bank": read directly from a connected bank'),
         from: Day,
         to: Day,
         closing: Money.nullable(),
@@ -175,6 +176,12 @@ export async function statementRoutes(app: App, { statements, outsideRateLimit }
       await statements.remove(sessionOf(req), req.params.orgId, req.params.id, req.params.importId, metaOf(req));
       return reply.status(204).send(null);
     },
+  );
+
+  app.delete(
+    `${one}/imports`,
+    { config: access, schema: { tags, summary: 'Take back every import of an account', params: Account, response: { 200: z.object({ removed: n }), ...errors } } },
+    async (req) => statements.removeAll(sessionOf(req), req.params.orgId, req.params.id, metaOf(req)),
   );
 
   app.post(

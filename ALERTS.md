@@ -10,6 +10,7 @@ Every 30 seconds it looks for work that is due:
 |---|---|
 | An open payment | Every 2 or 3 minutes at first, then every 10 minutes, and every hour after a day |
 | A linked Bitcoin wallet | Every 30 minutes, and right after one of its payments finishes |
+| A connected bank account | Every 4 hours, or after half an hour if the bank did not answer |
 | Things that need a person | Every round |
 
 It **only reads** from banks and networks. The one thing it may change is to record an outcome that the provider confirmed, with its ledger entry. The database refuses it every other step, so it cannot propose, approve, cancel or send a payment. Records it writes are marked "SOLVEN" instead of a person's name.
@@ -26,6 +27,8 @@ It waits while SOLVEN is in read-only emergency mode, and leaves suspended organ
 | A payment failed | Warning | When someone has seen it |
 | A sent payment is taking too long | Warning | By itself |
 | A payment cannot be checked for more than half an hour | Warning | By itself |
+| Reading from a bank has stopped and needs a person | Warning | By itself, once solved |
+| A bank has not answered for more than six hours | Warning | By itself |
 | Imported bank statements do not add up | Warning | By itself |
 | The bank statement should show a ledger entry, but does not | Warning | By itself |
 | A payment has waited more than a day for a decision or signature | Note | By itself |

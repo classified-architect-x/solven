@@ -563,6 +563,14 @@ label.tick {
   align-items: start;
   color: var(--text);
 }
+.feed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px max-content;
+  gap: 6px 16px;
+  align-items: start;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
 fieldset {
   display: grid;
   gap: 8px;
@@ -617,6 +625,9 @@ dl.sum .result dt {
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
 }
 @media (max-width: 760px) {
+  .feed {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .line {
     grid-template-columns: 18px minmax(0, 1fr) max-content;
     padding: 10px 12px;

@@ -15,3 +15,14 @@ Real-money connections are refused in code by `assertMayExecute` in `apps/api/sr
 - [ ] For Bitcoin: we read the network from at least one server of our own, and the owner signs on a hardware device with its own screen
 - [ ] A named person is responsible, and knows how to freeze everything
 - [ ] The first payment is tiny, and goes to an account we control
+
+# Before a real bank account is read
+
+Reading moves no money, but it brings real people's transactions into SOLVEN. Today only a test bank can be connected, and the database refuses anything else. That changes only through a reviewed migration and code change, once every line is true:
+
+- [ ] The bank's terms allow this use, and the account holder has agreed to it
+- [ ] The keys can only read, and SOLVEN refuses keys that could also pay
+- [ ] The reader has been tried against the bank's test service for several weeks, and its results compared with a statement from the bank
+- [ ] Someone independent has reviewed the security, and serious findings are fixed
+- [ ] Whoever runs it knows which privacy law applies, how long lines are kept, and how to delete a person's data
+- [ ] Backups are encrypted, because they now hold real transactions

@@ -18,7 +18,8 @@ const MAX_TAG = 4_000;
 const MAX_ELEMENTS = 500_000;
 const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
-const unescaped = (text: string) =>
+/** Turns codes such as &amp; back into the characters they stand for. */
+export const unescaped = (text: string) =>
   text.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]{2,4}));/gi, (whole, dec?: string, hex?: string, name?: string) => {
     if (name) return ENTITIES[name.toLowerCase()] ?? whole;
     const code = dec ? Number(dec) : Number.parseInt(hex as string, 16);

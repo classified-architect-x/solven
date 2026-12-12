@@ -1,6 +1,6 @@
 # Bank statements
 
-You download a statement from your bank, and SOLVEN compares it with your ledger. It finds payments that never left, money you forgot to record, and lines that were counted twice. This needs no connection to the bank and nobody's permission.
+You download a statement from your bank, and SOLVEN compares it with your ledger. It can also read a bank directly, for now only a test bank; see [BANK_CONNECTIONS.md](BANK_CONNECTIONS.md). It finds payments that never left, money you forgot to record, and lines that were counted twice. This needs no connection to the bank and nobody's permission.
 
 Importing a statement **moves no money and changes nothing in the ledger**. The ledger changes only when you choose "Record" for a line.
 

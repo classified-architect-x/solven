@@ -25,7 +25,7 @@ Errors always have this shape. Rely on `code`, not on the message:
 | 404 | `NOT_FOUND`, `INVITATION_NOT_VALID` |
 | 409 | `LAST_OWNER`, `ALREADY_FROZEN`, `EMAIL_IN_USE`, `SUSPECTED_DUPLICATES` and similar conflicts |
 | 429 | `RATE_LIMITED`, `TOO_MANY_ATTEMPTS` |
-| 503 | `READ_ONLY_MODE`, `SERVICE_BUSY`, `SERVICE_UNAVAILABLE`, `BITCOIN_UNAVAILABLE` |
+| 503 | `READ_ONLY_MODE`, `SERVICE_BUSY`, `SERVICE_UNAVAILABLE`, `BITCOIN_UNAVAILABLE`, `BANK_UNAVAILABLE`, `BANK_ANSWER_UNUSABLE` |
 
 After `SERVICE_BUSY`, the change was not made and you can try again. After `SERVICE_UNAVAILABLE`, the outcome is unknown, so check the current state first.
 
@@ -45,6 +45,7 @@ After `SERVICE_BUSY`, the change was not made and you can try again. After `SERV
 | `GET`, `POST /v1/organisations` | List or create | signed in |
 | `POST /v1/invitations/accept` | Join an organisation | signed in |
 | `GET /v1/payment-connections`, `GET /v1/bitcoin/networks` | What SOLVEN is connected to | signed in |
+| `GET /v1/banks` | Banks that SOLVEN can read, and the keys each needs | signed in |
 | `GET /v1/bitcoin/networks/{network}/status`, `…/transactions/{txid}` | Read a Bitcoin network | signed in |
 
 The rest are under `/v1/organisations/{orgId}`. † needs a code entered in the last 10 minutes.
@@ -66,7 +67,11 @@ The rest are under `/v1/organisations/{orgId}`. † needs a code entered in the 
 | `POST /journal`, `POST /journal/{id}/reverse` | Post by hand, reverse | `ledger:post` † |
 | `GET /statements`, `GET /accounts/{id}/statement` | How accounts compare with their bank statements | `ledger:read` |
 | `POST /accounts/{id}/statement/preview` | Read a statement file without keeping anything | `ledger:post` † |
-| `POST …/statement/imports`, `DELETE …/imports/{importId}` | Import a file, take back the newest | `ledger:post` † |
+| `POST …/statement/imports`, `DELETE …/imports/{importId}`, `DELETE …/imports` | Import a file, take back the newest, take back all | `ledger:post` † |
+| `GET /bank-connections` | Connected banks and how reading goes | `ledger:read` |
+| `POST /bank-connections`, `PUT …/{id}/keys`, `DELETE …/{id}` | Connect for reading, replace keys, disconnect | `credentials:manage` † |
+| `GET …/{id}/accounts`, `POST …/{id}/feeds`, `DELETE …/feeds/{feedId}` | Accounts at the bank; start and stop reading one | `credentials:manage` † |
+| `POST …/feeds/{feedId}/read` | Read now instead of waiting | `ledger:post` † |
 | `POST …/statement/matches`, `…/matches/ready`, `DELETE …/matches/{matchId}` | Match lines, make all certain matches, undo | `ledger:post` † |
 | `POST …/statement/entries` | Post entries for bank lines the ledger does not know | `ledger:post` † |
 | `GET /limits`, `GET /recipients`, `GET /transactions`, `GET /transactions/{id}` | Read | `transactions:read` |

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { type AlertSender, alertText } from './alert-sender.js';
+import type { BankService } from './banks/service.js';
 import type { BitcoinService } from './bitcoin/service.js';
 import { platformControls } from './controls.js';
 import type { Database } from './db.js';
@@ -14,6 +15,7 @@ export interface TrackerDeps {
   readonly db: Database;
   readonly payments: PaymentService;
   readonly bitcoin: BitcoinService;
+  readonly banks: BankService;
   /** Absent when alerts are shown only inside SOLVEN. */
   readonly sender?: AlertSender | undefined;
   readonly log: Log;
@@ -24,8 +26,8 @@ const ROUNDS = 25;
 const FIRST_ROUND_MS = 1_000;
 
 /**
- * Follows open payments, keeps wallet balances fresh and raises alerts, without
- * anyone asking. It only reads from banks and networks. Recording a confirmed
+ * Follows open payments, keeps wallets and connected bank accounts up to date and
+ * raises alerts, without anyone asking. It only reads from banks and networks. Recording a confirmed
  * outcome is the one thing it may change, and the database refuses it any other
  * step. Several copies can run at once: each piece of work is claimed first.
  */
@@ -67,7 +69,7 @@ export class Tracker {
   }
 
   async #round(): Promise<void> {
-    const { db, bitcoin } = this.#deps;
+    const { db, bitcoin, banks } = this.#deps;
     // One failing part must not keep the others from running.
     const part = async (name: string, work: () => Promise<unknown>): Promise<boolean> => {
       try {
@@ -91,6 +93,10 @@ export class Tracker {
         tx.query<{ org_id: string; wallet_id: string }>('select org_id, wallet_id from tracking_claim_wallets($1, $2)', [10, bitcoin.connectedNetworks()]),
       );
       for (const w of rows) if (!this.#stopped) await part('wallet', () => bitcoin.readWallet(w.org_id, w.wallet_id));
+    });
+    await part('banks', async () => {
+      const { rows } = await db.transaction({}, (tx) => tx.query<{ org_id: string; feed_id: string }>('select org_id, feed_id from bank_feeds_claim($1)', [10]));
+      for (const f of rows) if (!this.#stopped) await part('bank account', () => banks.readDue(f.org_id, f.feed_id, { requestId: `tracking-${randomUUID()}` }));
     });
     const swept = await part('alerts', () => db.transaction({}, (tx) => tx.query('select alerts_sweep()')));
     const sent = await part('sending', () => this.#send());

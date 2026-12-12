@@ -13,3 +13,4 @@ Short records of decisions that are costly to reverse. Add a new one rather than
 | [0007](0007-bitcoin-signed-elsewhere.md) | Bitcoin payments are signed in the owner's wallet | Accepted |
 | [0008](0008-follow-up-without-a-person.md) | SOLVEN may finish a payment without a person | Accepted |
 | [0009](0009-statements-are-evidence.md) | Bank statements are evidence, not entries | Accepted |
+| [0010](0010-read-banks-with-test-money.md) | Banks are read first, with test money | Accepted |

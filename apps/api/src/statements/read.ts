@@ -1,13 +1,13 @@
 import { readCamt } from './camt.js';
 import { type CsvLayout, type CsvReading, readCsv } from './csv.js';
-import { decodeText, formatOf, MAX_LINES, type StatementFormat, tooLong, unreadable } from './file.js';
+import { decodeText, type FileFormat, formatOf, MAX_LINES, tooLong, unreadable } from './file.js';
 import { readMt940 } from './mt940.js';
 import { addDays } from './numbers.js';
 import { readOfx } from './ofx.js';
 import type { ReadContext, Statement } from './statement.js';
 
 export interface Reading {
-  readonly format: StatementFormat;
+  readonly format: FileFormat;
   readonly csv: CsvReading | null;
   /** Null when a person first has to say how the file is laid out. */
   readonly statement: Statement | null;

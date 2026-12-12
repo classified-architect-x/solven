@@ -10,6 +10,8 @@ export interface Currency {
   readonly exponent: number;
   readonly kind: CurrencyKind;
   readonly name: string;
+  /** For test units: the currency they stand in for. */
+  readonly standsFor?: string;
 }
 
 /**
@@ -37,10 +39,20 @@ const REGISTRY: ReadonlyMap<string, Currency> = new Map(
       ['KWD', 3, 'fiat', 'Kuwaiti Dinar'],
       ['BHD', 3, 'fiat', 'Bahraini Dinar'],
       ['BTC', 8, 'crypto', 'Bitcoin'],
-      ['TBTC', 8, 'test', 'Bitcoin test coins (no value)'],
     ] as const
-  ).map(([code, exponent, kind, name]) => [code, { code, exponent, kind, name }]),
+  )
+    .map(([code, exponent, kind, name]): Currency => ({ code, exponent, kind, name }))
+    .concat([
+      { code: 'TBTC', exponent: 8, kind: 'test', name: 'Bitcoin test coins (no value)', standsFor: 'BTC' },
+      { code: 'TZAR', exponent: 2, kind: 'test', name: 'Test money of a test bank, in rand (no value)', standsFor: 'ZAR' },
+    ])
+    .map((c) => [c.code, c]),
 );
+
+/** The unit in which a test service's made-up money is kept, so that it can never mix with real money. */
+export function testCurrencyFor(code: string): Currency | undefined {
+  return listCurrencies().find((c) => c.standsFor === code);
+}
 
 export function getCurrency(code: string): Currency {
   const c = REGISTRY.get(code);

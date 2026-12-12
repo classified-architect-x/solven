@@ -34,9 +34,11 @@ export function decodeText(bytes: Buffer): string {
   return text;
 }
 
-export type StatementFormat = 'csv' | 'ofx' | 'camt.053' | 'mt940';
+export type FileFormat = 'csv' | 'ofx' | 'camt.053' | 'mt940';
+/** "bank": read directly from a connected bank, not from a file. */
+export type StatementFormat = FileFormat | 'bank';
 
-export function formatOf(text: string): StatementFormat {
+export function formatOf(text: string): FileFormat {
   const start = text.slice(0, 8_000);
   if (/<OFX>/i.test(start)) return 'ofx';
   if (/<(?:\w+:)?BkToCstmrStmt[\s>]/.test(start)) return 'camt.053';

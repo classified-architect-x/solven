@@ -252,7 +252,10 @@ export const Select = ({ label, name, options, ...rest }: { label: string; name:
 
 export const CURRENCIES: [string, string][] = ['ZAR', 'USD', 'EUR', 'GBP', 'BTC', 'CHF', 'CAD', 'AUD', 'CNY', 'INR', 'NGN', 'KES', 'JPY', 'KRW', 'KWD', 'BHD']
   .map((c): [string, string] => [c, c])
-  .concat([['TBTC', 'TBTC (Bitcoin test coins)']]);
+  .concat([
+    ['TBTC', 'TBTC (Bitcoin test coins)'],
+    ['TZAR', 'TZAR (test rand, no value)'],
+  ]);
 export const isBitcoin = (currency: string | undefined) => currency === 'BTC' || currency === 'TBTC';
 /** Plain decimal text, accepting spaces as thousands separators. */
 export const plain = (amount: string | undefined) => (amount ?? '').replace(/\s/g, '');

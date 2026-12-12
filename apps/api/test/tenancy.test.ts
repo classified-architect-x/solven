@@ -1,5 +1,6 @@
 import { PERMISSIONS, ROLE_PERMISSIONS, ROLES } from '@solven/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { investec } from '../src/banks/investec.js';
 import { canManageRole, STEP_UP_PERMISSIONS } from '../src/organisations/access.js';
 import { type Person, World } from './support/harness.js';
 
@@ -11,7 +12,7 @@ let orgM: string;
 const credential = { kind: 'ai_provider', provider: 'example-ai', label: 'main', secret: 'made-up value for tenant A 1234' };
 
 beforeAll(async () => {
-  w = await World.start();
+  w = await World.start({ banks: [investec('http://127.0.0.1:1')] });
   alice = await w.person('alice');
   mallory = await w.person('mallory');
   orgA = await w.organisation(alice, 'Alice Ltd');
@@ -90,6 +91,15 @@ describe('one organisation cannot reach another', () => {
       ['POST', `/accounts/${id}/statement/matches/ready`],
       ['DELETE', `/accounts/${id}/statement/matches/${id}`],
       ['POST', `/accounts/${id}/statement/entries`, { bankLineIds: ['1'], otherAccountId: id }],
+      ['DELETE', `/accounts/${id}/statement/imports`],
+      ['GET', '/bank-connections'],
+      ['POST', '/bank-connections', { bank: 'investec', name: 'x', keys: { clientId: 'x' } }],
+      ['PUT', `/bank-connections/${id}/keys`, { keys: { clientId: 'x' } }],
+      ['DELETE', `/bank-connections/${id}`],
+      ['GET', `/bank-connections/${id}/accounts`],
+      ['POST', `/bank-connections/${id}/feeds`, { bankAccountId: 'x', ledgerAccountId: id, startsOn: new Date().toISOString().slice(0, 10) }],
+      ['DELETE', `/bank-connections/${id}/feeds/${id}`],
+      ['POST', `/bank-connections/${id}/feeds/${id}/read`],
       ['GET', '/supply'],
       ['POST', '/supply/orders', { supplierId: id, number: '1', currency: 'ZAR', lines: [{ description: 'x', quantity: 1, unitPrice: '1' }] }],
       ['POST', `/supply/orders/${id}/decision`, { decision: 'approve' }],

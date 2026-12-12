@@ -65,9 +65,8 @@ describe('stored credentials', () => {
       );
     // Other test files use keys of their own, so leave only what this one stored.
     await w.admin.query('delete from user_totp where user_id <> $1', [owner.id]);
-    await w.admin.query('delete from encrypted_credentials where org_id <> $1', [org]);
     const leaveOthersAt = async (key: string) => {
-      for (const table of ['beneficiaries', 'bitcoin_wallets', 'statement_accounts'])
+      for (const table of ['encrypted_credentials', 'beneficiaries', 'bitcoin_wallets', 'statement_accounts'])
         await w.admin.query(`update ${table} set key_id = $2 where org_id <> $1 and key_id is not null`, [org, key]);
     };
     await leaveOthersAt('test-2');

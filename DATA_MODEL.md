@@ -29,9 +29,11 @@ The migrations in `apps/api/migrations` are the source of truth. They are applie
 | `invoices`, `invoice_lines` | What was billed | One number per supplier; only matched invoices can be paid |
 | `bitcoin_wallets` | Wallets to watch | Public descriptor, encrypted; no private keys. Real and test wallets cannot be mixed |
 | `bitcoin_payments`, `bitcoin_payment_coins` | Payments prepared for signing, and the coins they use | Must equal the approved payment; test network only; a coin is in one unfinished payment at a time; steps cannot be undone |
-| `statements`, `statement_lines` | Imported bank statements | Lines never change and go only with their statement, newest first |
+| `statements`, `statement_lines` | Bank statements, from files or read directly | Lines never change and go only with their statement, newest first. Without a person, only what came from a bank |
 | `statement_accounts` | Which bank account a ledger account is, and how its CSV files are laid out | Account number encrypted |
 | `statement_matches`, `statement_match_entries` | Which bank lines and ledger lines are the same money | Both sides equal, same account; a ledger line is used once; an undone match stays undone |
+| `bank_connections` | Connected banks | Test banks only; keys are in `encrypted_credentials` and erased on disconnecting |
+| `bank_feeds` | Which bank account is read into which ledger account, and how it went | Test currencies only; one each way |
 | `alerts`, `alert_kinds` | What needs attention, and how serious each kind is | One open alert per cause; lasting ones close by themselves; never deleted |
 | `tracker_status` | When automatic tracking last finished | One row |
 | `simulated_payments` | What the simulator was told | No real money |
@@ -47,4 +49,4 @@ The migrations in `apps/api/migrations` are the source of truth. They are applie
 
 ## Still to come
 
-Exchange rates, bank connections, compliance checks, AI model settings, agents and their runs, and notifications for each person.
+Exchange rates, compliance checks, AI model settings, agents and their runs, and notifications for each person.

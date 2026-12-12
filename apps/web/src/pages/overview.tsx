@@ -1,5 +1,6 @@
 import type { Transaction } from '../api';
 import { Amount, Badge, Loaded, Page, Panel, stateOf, Tag, useAlerts, useApp, useLoad, when } from '../ui';
+import { Banks } from './banks';
 
 type Counts = Record<
   | 'awaitingApproval'
@@ -126,7 +127,8 @@ export function Connections() {
   const connections = useLoad<{ connections: { id: string; name: string; mode: string }[] }>('/v1/payment-connections');
   const planned: [string, string][] = [
     ['Paying with real bitcoin', 'Built and switched off. It needs independent checks first; see PRODUCTION_READINESS.md.'],
-    ['Banks and payment companies', 'Needs an account with a provider that offers an API.'],
+    ['Real bank accounts', 'The test bank works. Real accounts need the checks in PRODUCTION_READINESS.md first.'],
+    ['Paying through a bank', 'Planned after reading has proved itself.'],
     ['Other crypto wallets', 'Planned after banks, one network at a time.'],
     ['Stocks and investments', 'Needs a brokerage account with API access.'],
     ['Loans', 'Needs a lender that offers an API.'],
@@ -134,7 +136,8 @@ export function Connections() {
   ];
   return (
     <Page title="Connections">
-      <Panel title="In use" flush>
+      <Banks />
+      <Panel title="Payments" flush>
         <Loaded from={connections}>
           {(d) => (
             <table>

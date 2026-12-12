@@ -124,6 +124,7 @@ export interface StatementAccount {
   gap: Money | null;
   openLines: number;
   overdueEntries: number;
+  readFromBank: boolean;
 }
 export interface MoneyLine {
   date: string;
@@ -199,6 +200,33 @@ export interface StatementPreview {
     gapAfter: Money | null;
     lines: MoneyLine[];
   } | null;
+}
+export interface Bank {
+  id: string;
+  name: string;
+  help: string;
+  keys: { id: string; label: string }[];
+}
+export interface BankFeed {
+  id: string;
+  ledgerAccountId: string;
+  ledgerAccount: string;
+  bankAccount: string;
+  startsOn: string;
+  lastReadAt: string | null;
+  failingSince: string | null;
+  stoppedAt: string | null;
+  note: string | null;
+}
+export interface BankConnection {
+  id: string;
+  bank: string;
+  bankName: string;
+  name: string;
+  canPay: boolean;
+  keysErased: boolean;
+  createdBy: string;
+  feeds: BankFeed[];
 }
 export interface BitcoinNetwork {
   id: string;

@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { askOutside, OutsideUnavailable } from '../outside.js';
 
 /** A source did not answer, or answered with something that cannot be trusted. Says nothing about a payment. */
-export class SourceUnavailable extends Error {
+export class SourceUnavailable extends OutsideUnavailable {
   override readonly name = 'SourceUnavailable';
 }
 /** The network node refused to pass a transaction on. */
@@ -72,8 +73,6 @@ const Address = z.object({ chain_stats: Stats, mempool_stats: Stats });
 const Coins = z.array(z.object({ txid: Txid, vout: Count, value: Sats, status: Status })).max(5_000);
 const Fees = z.record(z.string().regex(/^\d{1,4}$/), z.number().positive().max(1_000_000));
 
-const REQUEST_TIMEOUT_MS = 10_000;
-const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 const RETRY_AFTER_MS = [400, 1_500];
 
 /**
@@ -145,11 +144,10 @@ export class EsploraSource implements ChainSource {
 
   /** Never repeated automatically: the caller looks the transaction up instead. */
   async broadcast(rawHex: string, signal?: AbortSignal): Promise<void> {
-    const res = await this.#fetch('/tx', signal, { method: 'POST', body: rawHex, headers: { 'content-type': 'text/plain' } });
-    const text = await this.#read(res);
-    if (res.ok) return;
-    if (res.status === 400) throw new BroadcastRefused(text.replace(/[^\x20-\x7e]/g, ' ').slice(0, 200));
-    throw new SourceUnavailable(`${this.name} answered ${res.status}`);
+    const { status, text } = await this.#ask('/tx', signal, { method: 'POST', body: rawHex, headers: { 'content-type': 'text/plain' } });
+    if (isOk(status)) return;
+    if (status === 400) throw new BroadcastRefused(text.replace(/[^\x20-\x7e]/g, ' ').slice(0, 200));
+    throw new SourceUnavailable(`${this.name} answered ${status}`);
   }
 
   async #json<S extends z.ZodType>(path: string, schema: S, signal?: AbortSignal): Promise<z.infer<S> | null> {
@@ -171,11 +169,10 @@ export class EsploraSource implements ChainSource {
     for (let attempt = 0; ; attempt++) {
       const wait = RETRY_AFTER_MS[attempt];
       try {
-        const res = await this.#fetch(path, signal);
-        if (res.ok) return await this.#read(res);
-        await res.body?.cancel();
-        if (res.status === 404) return undefined;
-        throw Object.assign(new SourceUnavailable(`${this.name} answered ${res.status}`), { retry: res.status === 429 || res.status >= 500 });
+        const { status, text } = await this.#ask(path, signal);
+        if (isOk(status)) return text;
+        if (status === 404) return undefined;
+        throw Object.assign(new SourceUnavailable(`${this.name} answered ${status}`), { retry: status === 429 || status >= 500 });
       } catch (err) {
         if (wait === undefined || signal?.aborted || (err as { retry?: boolean }).retry === false) throw err;
         await new Promise((resolve) => setTimeout(resolve, wait));
@@ -183,33 +180,17 @@ export class EsploraSource implements ChainSource {
     }
   }
 
-  async #fetch(path: string, signal: AbortSignal | undefined, init: RequestInit = {}): Promise<Response> {
-    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  async #ask(path: string, signal: AbortSignal | undefined, init: RequestInit = {}) {
     try {
-      // The address comes from the operator's configuration; a redirect could point somewhere else.
-      return await fetch(`${this.#base}${path}`, { ...init, redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
-    } catch {
-      throw new SourceUnavailable(`${this.name} could not be reached`);
+      return await askOutside(`${this.#base}${path}`, init, { name: this.name, signal });
+    } catch (err) {
+      throw new SourceUnavailable((err as Error).message);
     }
-  }
-
-  async #read(res: Response): Promise<string> {
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    try {
-      for await (const chunk of res.body ?? []) {
-        size += chunk.length;
-        if (size > MAX_RESPONSE_BYTES) break;
-        chunks.push(chunk);
-      }
-    } catch {
-      throw new SourceUnavailable(`${this.name} stopped answering`);
-    }
-    if (size > MAX_RESPONSE_BYTES) throw this.#nonsense('answer (too large)');
-    return Buffer.concat(chunks).toString('utf8');
   }
 
   #nonsense(what: string): SourceUnavailable {
     return new SourceUnavailable(`${this.name} gave an unusable ${what}`);
   }
 }
+
+const isOk = (status: number) => status >= 200 && status < 300;

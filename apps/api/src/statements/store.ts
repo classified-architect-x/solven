@@ -3,6 +3,7 @@ import type { MoneyDTO } from '@solven/core';
 import type { Tx } from '../db.js';
 import { HOLDING_STATES } from '../ledger.js';
 import type { Stored } from './compare.js';
+import type { StatementFormat } from './file.js';
 import type { BankItem, BookItem, Match } from './matching.js';
 
 // Debits add to an account we own and take from a debt. Counted this way, a ledger
@@ -90,7 +91,7 @@ export async function importsOf(tx: Tx, orgId: string, accountId: string) {
   const { rows } = await tx.query<{
     id: string;
     file_name: string;
-    format: 'csv' | 'ofx' | 'camt.053' | 'mt940';
+    format: StatementFormat;
     starts_on: string;
     ends_on: string;
     closing: string | null;
@@ -100,8 +101,8 @@ export async function importsOf(tx: Tx, orgId: string, accountId: string) {
     imported_by: string;
     imported_at: Date;
   }>(
-    `select s.id, s.file_name, s.format, s.starts_on::text, s.ends_on::text, s.closing::text, s.closing_on::text, s.checked, s.added, u.display_name as imported_by, s.imported_at
-     from statements s join users u on u.id = s.imported_by where s.org_id = $1 and s.ledger_account_id = $2 order by s.imported_at desc limit 500`,
+    `select s.id, s.file_name, s.format, s.starts_on::text, s.ends_on::text, s.closing::text, s.closing_on::text, s.checked, s.added, coalesce(u.display_name, 'SOLVEN') as imported_by, s.imported_at
+     from statements s left join users u on u.id = s.imported_by where s.org_id = $1 and s.ledger_account_id = $2 order by s.imported_at desc limit 500`,
     [orgId, accountId],
   );
   return rows;
@@ -117,7 +118,7 @@ export async function newestBalance(tx: Tx, orgId: string, accountId: string): P
   return rows[0] ? { amount: BigInt(rows[0].closing), on: rows[0].closing_on } : null;
 }
 
-export async function saveMatches(tx: Tx, orgId: string, accountId: string, userId: string, how: MatchedHow, matches: readonly Match[]): Promise<string[]> {
+export async function saveMatches(tx: Tx, orgId: string, accountId: string, userId: string | null, how: MatchedHow, matches: readonly Match[]): Promise<string[]> {
   if (!matches.length) return [];
   const ids = matches.map(() => randomUUID());
   const pairs = (which: 'bank' | 'book') => {
@@ -149,11 +150,11 @@ export async function undoMatches(tx: Tx, orgId: string, ids: readonly string[],
 export async function recentMatches(tx: Tx, orgId: string, accountId: string, dto: (n: string) => MoneyDTO) {
   type Side = { date: string; description: string; amount: string; number?: number }[] | null;
   const { rows } = await tx.query<{ id: string; how: MatchedHow; matched_by: string; matched_at: Date; bank: Side; book: Side }>(
-    `select m.id, m.how, u.display_name as matched_by, m.matched_at,
+    `select m.id, m.how, coalesce(u.display_name, 'SOLVEN') as matched_by, m.matched_at,
             (select json_agg(json_build_object('date', l.happened_on, 'description', l.description, 'amount', l.amount::text) order by l.id) from statement_lines l where l.match_id = m.id) as bank,
             (select json_agg(json_build_object('date', ${HAPPENED}, 'description', e.description, 'amount', (${SIGNED})::text, 'number', e.number) order by l.id)
              from statement_match_entries x join journal_lines l on l.id = x.journal_line_id join journal_entries e on e.id = l.entry_id where x.match_id = m.id) as book
-     from statement_matches m join users u on u.id = m.matched_by
+     from statement_matches m left join users u on u.id = m.matched_by
      where m.org_id = $1 and m.ledger_account_id = $2 and m.undone_at is null order by m.matched_at desc, m.id limit 100`,
     [orgId, accountId],
   );

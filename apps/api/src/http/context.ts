@@ -4,6 +4,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { AlertService } from '../alerts.js';
 import type { RequestMeta } from '../audit.js';
 import type { AuthService, IssuedSession, Session } from '../auth/service.js';
+import type { BankService } from '../banks/service.js';
 import type { BitcoinService } from '../bitcoin/service.js';
 import type { Config } from '../config.js';
 import type { ControlService } from '../controls.js';
@@ -57,6 +58,7 @@ export interface Services {
   readonly bitcoin: BitcoinService;
   readonly alerts: AlertService;
   readonly statements: StatementService;
+  readonly banks: BankService;
   /** Sign-in style routes: requests per minute from one address. */
   readonly signInRateLimit: number;
   /** Routes that ask services outside SOLVEN or read whole files: requests per minute from one address. */
